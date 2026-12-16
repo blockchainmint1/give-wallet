@@ -331,3 +331,9 @@
 - Builder check 17:20 UTC at phone width on the live /merchants page: Kira Gray, Blockchain Mint, Nectar-Pay and Limon Urban Kitchen all listed.
 - Auditor advice: build the stuck-gift repair before the gift is promoted widely, not before the first real grant. Not built; needs Bobby's go-ahead and a review.
 - Still open: fund `TekFHcoeT6K5K8S3gXxEVPLRzMRU525ynS` and one real grant; +10 TSD payment id or Receive address; never-listed wallet Top up; Chad's iPhone checks with iOS version; backup round trip; Stripe packet.
+
+## Stripe credentials check (Dec 16, 20:26 UTC)
+- [x] Bobby confirmed the labels: `stripe_key` = publishable key, `stripe_secret` = secret or restricted key.
+- [x] The wallet's own setup code still refuses the pair. Checked without printing either value: the entry saved as `stripe_secret` is a valid Stripe server key (Stripe's API recognises it and returns a permission error, not an invalid-key error), and it stays valid after removing invisible pasted characters.
+- [ ] The entry saved as `stripe_key` is not a Stripe publishable key — it does not have the publishable-key form, with or without invisible characters. Bobby to re-copy it from Stripe Dashboard → Developers → API keys → Publishable key and re-save it; the secure replace form is opened for him.
+- [ ] After the publishable key is correct: confirm the restricted key holds the Crypto Onramp permission, then run one real purchase from an unlocked wallet with a verified USDC address.
