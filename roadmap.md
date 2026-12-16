@@ -344,3 +344,14 @@
 - [ ] One real purchase from an unlocked wallet with a verified USDC address has not been made.
 - [x] Bobby chose audit review next. Full suite against the current code: 418 tests across 52 files pass. Auditor handoff v2 prepared for code target `cafdc6fa59f71f8e349bad335e1c3518fb8083f2`; current HEAD `bd0147c15bd134ad4f2b2910f13fcde5a61faaf1` is notes-only above it.
 - [ ] Activation warning for auditor: the saved live key pair enables Stripe as soon as this code is published; there is no separate launch switch, and the webhook secret is still absent. Hold publication for explicit audit clearance and an approved webhook/enablement sequence.
+
+## Report 28 (Dec 16) — Stripe `cafdc6f`: HOLD for publication, no code defect
+- Auditor verified 13 files, 418 tests across 52 files, types clean; made no Stripe call. Cleared now: test-mode configuration, one session created and opened without paying (needs Bobby's approval), and the webhook proof.
+- Hold reason: live keys are saved and the only enable test is "a matching key pair exists", so a publish would open live card purchases to every wallet with no webhook secret.
+- [ ] Condition 1: `STRIPE_ONRAMP_VISIBLE` constant in the presentation module, default false (like `BANK_TOPUP_VISIBLE`); server config also requires the webhook secret. Activation = separate reviewed one-line commit. Builder view: sensible, breaks nothing; note it also hides the panel in the preview, so the no-payment session test runs server-side or before the switch lands.
+- [ ] Condition 2: webhook signing secret saved through the form, only `crypto.onramp_session.updated` subscribed; one genuine signed event accepted, one altered or stale delivery refused. Endpoint exists on the live site only after an inert publish.
+- [ ] Condition 3: one valid session opened without paying (Bobby's approval), then one small real purchase (Bobby's separate approval) confirmed on the public chain and on the TSD side.
+- [ ] Owner decision (open): run Stripe's widget on a separate origin framed into the wallet (auditor's recommendation), or accept it on the wallet page with the wallet locking before the widget mounts. Builder view: separate origin is the safer choice; needs a second web address and it is unverified whether Stripe's widget and domain approval work from that address.
+- [ ] Recommendations, not conditions: `needs_review` stays until a person clears it; completed/rejected never overwritten except to `needs_review`; per-wallet ceiling on session creation; cap webhook body size. The first three change database functions, so they wait for review before being applied (schema rule, report 24).
+- Nothing built from this report yet: waiting on Bobby's answers (workspace rule: discuss audits before acting).
+- Auditor still wants: first starter grant's transaction id, the +10 TSD payment id or Receive address, a never-listed wallet opening Top up live, iPhone checks with iOS version, a member's backup round trip.
