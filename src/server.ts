@@ -89,12 +89,12 @@ export default {
         const development = import.meta.env.DEV;
         headers.set("Content-Security-Policy", [
           "default-src 'self'",
-          `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${development ? " 'unsafe-eval'" : ""} https://maps.googleapis.com https://maps.gstatic.com`,
+          `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${development ? " 'unsafe-eval'" : ""} https://maps.googleapis.com https://maps.gstatic.com https://js.stripe.com https://crypto-js.stripe.com`,
           "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://api.fontshare.com",
           "font-src 'self' https://fonts.gstatic.com https://cdn.fontshare.com data:",
           "img-src 'self' https: data: blob:",
-          "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.lovable.app https://*.lovable.dev https://honest.money https://*.honest.money https://cryptopop.org https://app.nectar-pay.com https://mempool.texitcoin.org https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com https://*.gstatic.com" + (development ? " ws: wss:" : ""),
-          "frame-src 'self' https://*.lovable.dev https://*.lovable.app https://honest.money https://accounts.google.com",
+          "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.lovable.app https://*.lovable.dev https://honest.money https://*.honest.money https://cryptopop.org https://app.nectar-pay.com https://mempool.texitcoin.org https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com https://*.gstatic.com https://api.stripe.com https://crypto.link.com" + (development ? " ws: wss:" : ""),
+          "frame-src 'self' https://*.lovable.dev https://*.lovable.app https://honest.money https://accounts.google.com https://crypto.link.com https://js.stripe.com",
           "worker-src 'self' blob:",
           "object-src 'none'", "base-uri 'self'",
           // Security audit M1 + follow-up: only our own pages and the Lovable editor (lovable.dev,

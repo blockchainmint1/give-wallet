@@ -46,6 +46,7 @@ import { Route as ApiPublicLatestReleaseRouteImport } from './routes/api/public/
 import { Route as ApiPublicNectarpaySyncRouteImport } from './routes/api/public/nectarpay-sync'
 import { Route as ApiPublicPopClaimsRetryRouteImport } from './routes/api/public/pop-claims-retry'
 import { Route as ApiPublicStarterTxcStatusRouteImport } from './routes/api/public/starter-txc-status'
+import { Route as ApiPublicStripeOnrampWebhookRouteImport } from './routes/api/public/stripe-onramp-webhook'
 import { Route as ApiPublicVectorpayStatusRouteImport } from './routes/api/public/vectorpay-status'
 import { Route as LovableEmailSuppressionRouteImport } from './routes/lovable/email/suppression'
 import { Route as WalletOrderIdRouteImport } from './routes/wallet.order.$id'
@@ -246,6 +247,12 @@ const ApiPublicStarterTxcStatusRoute =
     path: '/api/public/starter-txc-status',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicStripeOnrampWebhookRoute =
+  ApiPublicStripeOnrampWebhookRouteImport.update({
+    id: '/api/public/stripe-onramp-webhook',
+    path: '/api/public/stripe-onramp-webhook',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicVectorpayStatusRoute =
   ApiPublicVectorpayStatusRouteImport.update({
     id: '/api/public/vectorpay-status',
@@ -350,6 +357,7 @@ export interface FileRoutesByFullPath {
   '/api/public/nectarpay-sync': typeof ApiPublicNectarpaySyncRoute
   '/api/public/pop-claims-retry': typeof ApiPublicPopClaimsRetryRoute
   '/api/public/starter-txc-status': typeof ApiPublicStarterTxcStatusRoute
+  '/api/public/stripe-onramp-webhook': typeof ApiPublicStripeOnrampWebhookRoute
   '/api/public/vectorpay-status': typeof ApiPublicVectorpayStatusRoute
   '/lovable/email/suppression': typeof LovableEmailSuppressionRoute
   '/wallet/order/$id': typeof WalletOrderIdRoute
@@ -400,6 +408,7 @@ export interface FileRoutesByTo {
   '/api/public/nectarpay-sync': typeof ApiPublicNectarpaySyncRoute
   '/api/public/pop-claims-retry': typeof ApiPublicPopClaimsRetryRoute
   '/api/public/starter-txc-status': typeof ApiPublicStarterTxcStatusRoute
+  '/api/public/stripe-onramp-webhook': typeof ApiPublicStripeOnrampWebhookRoute
   '/api/public/vectorpay-status': typeof ApiPublicVectorpayStatusRoute
   '/lovable/email/suppression': typeof LovableEmailSuppressionRoute
   '/wallet/order/$id': typeof WalletOrderIdRoute
@@ -452,6 +461,7 @@ export interface FileRoutesById {
   '/api/public/nectarpay-sync': typeof ApiPublicNectarpaySyncRoute
   '/api/public/pop-claims-retry': typeof ApiPublicPopClaimsRetryRoute
   '/api/public/starter-txc-status': typeof ApiPublicStarterTxcStatusRoute
+  '/api/public/stripe-onramp-webhook': typeof ApiPublicStripeOnrampWebhookRoute
   '/api/public/vectorpay-status': typeof ApiPublicVectorpayStatusRoute
   '/lovable/email/suppression': typeof LovableEmailSuppressionRoute
   '/wallet/order/$id': typeof WalletOrderIdRoute
@@ -504,6 +514,7 @@ export interface FileRouteTypes {
     | '/api/public/nectarpay-sync'
     | '/api/public/pop-claims-retry'
     | '/api/public/starter-txc-status'
+    | '/api/public/stripe-onramp-webhook'
     | '/api/public/vectorpay-status'
     | '/lovable/email/suppression'
     | '/wallet/order/$id'
@@ -554,6 +565,7 @@ export interface FileRouteTypes {
     | '/api/public/nectarpay-sync'
     | '/api/public/pop-claims-retry'
     | '/api/public/starter-txc-status'
+    | '/api/public/stripe-onramp-webhook'
     | '/api/public/vectorpay-status'
     | '/lovable/email/suppression'
     | '/wallet/order/$id'
@@ -605,6 +617,7 @@ export interface FileRouteTypes {
     | '/api/public/nectarpay-sync'
     | '/api/public/pop-claims-retry'
     | '/api/public/starter-txc-status'
+    | '/api/public/stripe-onramp-webhook'
     | '/api/public/vectorpay-status'
     | '/lovable/email/suppression'
     | '/wallet/order/$id'
@@ -653,6 +666,7 @@ export interface RootRouteChildren {
   ApiPublicNectarpaySyncRoute: typeof ApiPublicNectarpaySyncRoute
   ApiPublicPopClaimsRetryRoute: typeof ApiPublicPopClaimsRetryRoute
   ApiPublicStarterTxcStatusRoute: typeof ApiPublicStarterTxcStatusRoute
+  ApiPublicStripeOnrampWebhookRoute: typeof ApiPublicStripeOnrampWebhookRoute
   ApiPublicVectorpayStatusRoute: typeof ApiPublicVectorpayStatusRoute
   LovableEmailSuppressionRoute: typeof LovableEmailSuppressionRoute
   WalletOrderIdRoute: typeof WalletOrderIdRoute
@@ -928,6 +942,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicStarterTxcStatusRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/stripe-onramp-webhook': {
+      id: '/api/public/stripe-onramp-webhook'
+      path: '/api/public/stripe-onramp-webhook'
+      fullPath: '/api/public/stripe-onramp-webhook'
+      preLoaderRoute: typeof ApiPublicStripeOnrampWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/vectorpay-status': {
       id: '/api/public/vectorpay-status'
       path: '/api/public/vectorpay-status'
@@ -1076,6 +1097,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicNectarpaySyncRoute: ApiPublicNectarpaySyncRoute,
   ApiPublicPopClaimsRetryRoute: ApiPublicPopClaimsRetryRoute,
   ApiPublicStarterTxcStatusRoute: ApiPublicStarterTxcStatusRoute,
+  ApiPublicStripeOnrampWebhookRoute: ApiPublicStripeOnrampWebhookRoute,
   ApiPublicVectorpayStatusRoute: ApiPublicVectorpayStatusRoute,
   LovableEmailSuppressionRoute: LovableEmailSuppressionRoute,
   WalletOrderIdRoute: WalletOrderIdRoute,
