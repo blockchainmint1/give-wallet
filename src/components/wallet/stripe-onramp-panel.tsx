@@ -13,6 +13,7 @@ import {
 import {
   stripeNetworkLabel,
   stripeStatusPresentation,
+  stripeStatusSettled,
   type StripeDisplayStatus,
   type StripeNetwork,
 } from "@/lib/bridge/stripe-onramp";
@@ -62,7 +63,9 @@ export function StripeOnrampPanel({ address }: { address: string | null }) {
       if (!wallet.mnemonic) return { sessions: [] };
       return historyFn({ data: stripeEnvelope(wallet.mnemonic, "stripe-onramp-history", {}) });
     },
-    enabled: usable && config.data?.enabled === true && !active,
+    enabled: usable && config.data?.enabled === true,
+    // The purchase window cannot report back, so status comes only from our server's record.
+    refetchInterval: active && !stripeStatusSettled(status) ? 10_000 : false,
     refetchOnWindowFocus: false,
   });
   const create = useMutation({ mutationFn: (input: ReturnType<typeof stripeEnvelope>) => createFn({ data: input }) });
@@ -84,8 +87,16 @@ export function StripeOnrampPanel({ address }: { address: string | null }) {
 
   useEffect(() => {
     activeRef.current = active;
-    if (active && childReady.current) postSession(active);
+    if (active && childReady.current) {
+      postSession(active);
+      setWidgetReady(true);
+    }
   }, [active, postSession]);
+
+  const recorded = active ? history.data?.sessions.find((item) => item.sessionId === active.sessionId)?.status : undefined;
+  useEffect(() => {
+    if (recorded) setStatus(recorded);
+  }, [recorded]);
 
   useEffect(() => {
     const receive = (event: MessageEvent) => {
@@ -93,25 +104,15 @@ export function StripeOnrampPanel({ address }: { address: string | null }) {
       if (!expectedOrigin || event.origin !== expectedOrigin || event.source !== popup.current) return;
       const parsed = StripeWindowMessageSchema.safeParse(event.data);
       if (!parsed.success) return;
-      const message = parsed.data;
-      if (message.type === "nectargive:stripe-window-ready") {
-        childReady.current = true;
-        if (activeRef.current) postSession(activeRef.current);
-        return;
+      childReady.current = true;
+      if (activeRef.current) {
+        postSession(activeRef.current);
+        setWidgetReady(true);
       }
-      const active = activeRef.current;
-      if (!active || message.sessionId !== active.sessionId) return;
-      if (message.type === "nectargive:stripe-error") {
-        setNote(message.message);
-        return;
-      }
-      setWidgetReady(true);
-      setStatus(message.status);
-      if (message.status === "fulfillment_complete" || message.status === "rejected" || message.status === "error") refreshHistory();
     };
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
-  }, [postSession, refreshHistory]);
+  }, [postSession]);
 
   if (!usable || config.data?.enabled !== true) return null;
 
@@ -185,7 +186,7 @@ export function StripeOnrampPanel({ address }: { address: string | null }) {
           {!active.livemode && <span className="shrink-0 rounded-full border border-primary/40 px-2 py-1 font-mono text-[10px] uppercase text-primary">Test mode</span>}
         </div>
         <div className="rounded-xl border border-border bg-background/60 p-4">
-          <p className="text-sm">Stripe opens in its own full window on NectarGIVE's separate secure address. Your wallet stays here.</p>
+          <p className="text-sm">Stripe opens in its own full window on NectarGIVE's separate secure address. Your wallet stays here and checks for updates every few seconds.</p>
           {!widgetReady && <p role="status" className="mt-3 flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" /> Waiting for Stripe's window…</p>}
           {popupBlocked && <p role="alert" className="mt-3 text-sm text-primary">Your browser blocked the first window. Tap below to open it.</p>}
           {windowUrl && (

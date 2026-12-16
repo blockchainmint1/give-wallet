@@ -12,50 +12,43 @@ const StripeClient = lazy(() => import("./stripe-onramp-client"));
 
 /** The only component that mounts Stripe. It has no wallet provider, vault or signing access. */
 export function StripeOnrampWindow() {
-  const [parentOrigin, setParentOrigin] = useState<string | null>(null);
   const [session, setSession] = useState<StripeWindowSessionMessage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [widgetReady, setWidgetReady] = useState(false);
 
   useEffect(() => {
     const parent = new URLSearchParams(window.location.search).get("parent") ?? "";
-    if (!window.opener || !stripeWindowParentAllowed(window.location.origin, parent)) {
+    const opener: Window | null = window.opener;
+    if (!opener || !stripeWindowParentAllowed(window.location.origin, parent)) {
       setError("Open this secure purchase window from your NectarGIVE wallet.");
       return;
     }
-    setParentOrigin(parent);
+    let done = false;
     const receive = (event: MessageEvent) => {
-      if (event.origin !== parent || event.source !== window.opener) return;
+      if (done || event.origin !== parent || event.source !== opener) return;
       const parsed = StripeWindowSessionMessageSchema.safeParse(event.data);
       if (!parsed.success) return;
-      setError(null);
-      setWidgetReady(false);
+      // One session only, then cut the link to the wallet tab before any Stripe script loads:
+      // Stripe's code can then neither steer nor message the wallet.
+      done = true;
+      window.removeEventListener("message", receive);
+      try { window.opener = null; } catch { /* ignore */ }
+      if (window.opener) {
+        setError("This browser couldn't separate the purchase window from your wallet. Close it and try again.");
+        return;
+      }
       setSession(parsed.data);
     };
     window.addEventListener("message", receive);
-    window.opener.postMessage({ type: "nectargive:stripe-window-ready" }, parent);
+    opener.postMessage({ type: "nectargive:stripe-window-ready" }, parent);
     return () => window.removeEventListener("message", receive);
   }, []);
 
-  const postStatus = useCallback((result: OnrampSessionResult) => {
-    if (!parentOrigin || !session) return;
-    window.opener?.postMessage({
-      type: "nectargive:stripe-status",
-      sessionId: session.sessionId,
-      status: result.status,
-    }, parentOrigin);
-  }, [parentOrigin, session]);
+  const handleChange = useCallback((_result: OnrampSessionResult) => {}, []);
   const handleReady = useCallback(() => setWidgetReady(true), []);
   const handleError = useCallback(() => {
-    if (!parentOrigin || !session) return;
-    const message = "Stripe couldn't load. Check your connection and try again.";
-    setError(message);
-    window.opener?.postMessage({
-      type: "nectargive:stripe-error",
-      sessionId: session.sessionId,
-      message,
-    }, parentOrigin);
-  }, [parentOrigin, session]);
+    setError("Stripe couldn't load. Check your connection and try again.");
+  }, []);
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-lg bg-background px-4 py-5 text-foreground">
@@ -81,14 +74,14 @@ export function StripeOnrampWindow() {
                 publishableKey={session.publishableKey}
                 clientSecret={session.clientSecret}
                 onReady={handleReady}
-                onChange={postStatus}
+                onChange={handleChange}
                 onError={handleError}
               />
             </Suspense>
           </ClientOnly>
         </section>
       )}
-      <p className="mt-4 text-xs text-muted-foreground">Stripe handles card and identity details. NectarGIVE never receives them.</p>
+      <p className="mt-4 text-xs text-muted-foreground">Stripe handles card and identity details. NectarGIVE never receives them. When you finish, close this window and return to your wallet.</p>
     </main>
   );
 }

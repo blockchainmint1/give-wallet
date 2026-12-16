@@ -7,6 +7,7 @@ import { runWithExecutionContext } from "./lib/background.server";
 import {
   STRIPE_ONRAMP_PATH,
   isStripeOnrampOrigin,
+  openerPolicyForDocument,
   stripeDocumentRedirect,
 } from "./lib/bridge/stripe-onramp-origin";
 
@@ -96,6 +97,9 @@ export default {
         const development = import.meta.env.DEV;
         const requestUrl = new URL(request.url);
         const stripeWindow = requestUrl.pathname === STRIPE_ONRAMP_PATH && isStripeOnrampOrigin(requestUrl.origin);
+        // Audit report 29: another site that opens the wallet keeps no handle on it.
+        const openerPolicy = openerPolicyForDocument(requestUrl.pathname);
+        if (openerPolicy) headers.set("Cross-Origin-Opener-Policy", openerPolicy);
         headers.set("Content-Security-Policy", [
           "default-src 'self'",
           `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${development ? " 'unsafe-eval'" : ""} https://maps.googleapis.com https://maps.gstatic.com${stripeWindow ? " https://js.stripe.com https://crypto-js.stripe.com" : ""}`,

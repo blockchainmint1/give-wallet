@@ -1,8 +1,11 @@
 import { z } from "zod";
-import { stripeSessionStatuses } from "./stripe-onramp";
 
-/** Existing public deployment reserved for Stripe's isolated purchase window. */
-export const STRIPE_ONRAMP_ORIGIN = "https://nectar-give-wallet.lovable.app";
+/** Dedicated address for Stripe's isolated purchase window. It has never served a wallet,
+ *  so its storage can hold no vault, and it sits outside the shared lovable.app suffix. */
+export const STRIPE_ONRAMP_ORIGIN = "https://pay.give.nectar-pay.com";
+/** The hosting default address. It is neither a wallet nor the Stripe address: if the platform
+ *  ever serves it directly, every page on it is sent to the wallet address. */
+export const DEFAULT_HOST_ORIGIN = "https://nectar-give-wallet.lovable.app";
 export const WALLET_ORIGIN = "https://wallet.give.nectar-pay.com";
 export const PREVIEW_WALLET_ORIGIN = "https://id-preview--c7bb009f-8558-4091-867b-65807fa0748b.lovable.app";
 export const STRIPE_ONRAMP_PATH = "/stripe-onramp-window";
@@ -58,6 +61,9 @@ export function stripeDocumentRedirect(request: Request): string | null {
     const walletOrigin = url.origin === LOCAL_STRIPE_ORIGIN ? LOCAL_WALLET_ORIGIN : WALLET_ORIGIN;
     return new URL(`${url.pathname}${url.search}`, walletOrigin).toString();
   }
+  if (url.origin === DEFAULT_HOST_ORIGIN) {
+    return new URL(`${url.pathname}${url.search}`, WALLET_ORIGIN).toString();
+  }
   if (url.pathname === STRIPE_ONRAMP_PATH && stripeOriginForWallet(url.origin)) {
     return stripeWindowUrl(url.origin);
   }
@@ -82,18 +88,18 @@ export const StripeWindowSessionMessageSchema = z.object({
 
 export type StripeWindowSessionMessage = z.infer<typeof StripeWindowSessionMessageSchema>;
 
-export const StripeWindowMessageSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("nectargive:stripe-window-ready") }).strict(),
-  z.object({
-    type: z.literal("nectargive:stripe-status"),
-    sessionId: z.string().regex(/^cos_[A-Za-z0-9]+$/).max(160),
-    status: z.enum(stripeSessionStatuses),
-  }).strict(),
-  z.object({
-    type: z.literal("nectargive:stripe-error"),
-    sessionId: z.string().regex(/^cos_[A-Za-z0-9]+$/).max(160),
-    message: z.string().min(1).max(200),
-  }).strict(),
-]);
+/** The window's only message. It cuts its opener before Stripe loads, so status and errors
+ *  never come back this way; the wallet reads purchase status from its own server. */
+export const StripeWindowMessageSchema = z.object({ type: z.literal("nectargive:stripe-window-ready") }).strict();
+
+/** Pages that are opened as a pop-up, leave for another site and come back to report to the
+ *  wallet tab (Honest Money sign-in, Bridge terms), plus Stripe's window. An opener policy on
+ *  these would cut the link they need. */
+const OPENER_RETURN_PATHS: readonly string[] = ["/sso", "/bridge-return", STRIPE_ONRAMP_PATH];
+
+/** Wallet pages keep their own pop-ups but drop the handle of any other site that opened them. */
+export function openerPolicyForDocument(pathname: string): "same-origin-allow-popups" | null {
+  return OPENER_RETURN_PATHS.includes(pathname) ? null : "same-origin-allow-popups";
+}
 
 export type StripeWindowMessage = z.infer<typeof StripeWindowMessageSchema>;

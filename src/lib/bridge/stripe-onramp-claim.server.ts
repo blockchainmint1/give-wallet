@@ -1,24 +1,18 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+
 export type StripeClaimResult = "ok" | "wait" | "error";
 
-type ClaimDb = {
-  rpc: (name: "claim_stripe_onramp_session", args: {
-    p_reference: string;
-    p_owner: string;
-    p_deposit_address: string;
-    p_destination_network: "base" | "ethereum";
-  }) => Promise<{ data: unknown; error: unknown }>;
-};
-
-/** The migration is review-gated. Its generated type is absent until approval, so keep
- *  this narrow boundary and accept only the two explicit database answers. */
-export async function claimStripeOnrampSession(sb: unknown, input: {
+/** Durable one-per-minute claim per wallet (migration 0017). Only the two explicit database
+ *  answers are accepted; an error, an unknown answer or a throw fails closed. */
+export async function claimStripeOnrampSession(sb: Pick<SupabaseClient<Database>, "rpc">, input: {
   reference: string;
   owner: string;
   depositAddress: string;
   network: "base" | "ethereum";
 }): Promise<StripeClaimResult> {
   try {
-    const { data, error } = await (sb as ClaimDb).rpc("claim_stripe_onramp_session", {
+    const { data, error } = await sb.rpc("claim_stripe_onramp_session", {
       p_reference: input.reference,
       p_owner: input.owner,
       p_deposit_address: input.depositAddress.toLowerCase(),

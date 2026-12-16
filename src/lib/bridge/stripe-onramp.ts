@@ -115,6 +115,12 @@ export type StripeDisplayStatus = StripeSession["status"] | "creating" | "creati
 
 const DISPLAY_STATUSES: readonly string[] = [...stripeSessionStatuses, "creating", "creation_failed", "needs_review"];
 /** Unknown stored status fails closed instead of being shown as a successful purchase. */
+/** Statuses after which nothing more will arrive, so the wallet stops asking. */
+export function stripeStatusSettled(status: StripeDisplayStatus): boolean {
+  return status === "fulfillment_complete" || status === "rejected" || status === "error"
+    || status === "creation_failed" || status === "needs_review";
+}
+
 export function parseStripeDisplayStatus(status: string): StripeDisplayStatus {
   return DISPLAY_STATUSES.includes(status) ? status as StripeDisplayStatus : "needs_review";
 }
