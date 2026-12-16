@@ -2652,6 +2652,15 @@ export type Database = {
         }
         Returns: string
       }
+      claim_stripe_onramp_session: {
+        Args: {
+          p_deposit_address: string
+          p_destination_network: string
+          p_owner: string
+          p_reference: string
+        }
+        Returns: string
+      }
       claim_usdc_registration_slot: {
         Args: { p_daily: number; p_minute: number; p_owner: string }
         Returns: string
