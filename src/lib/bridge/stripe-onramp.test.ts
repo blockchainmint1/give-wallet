@@ -1,5 +1,5 @@
 import { createHmac } from "crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   parseStripeDisplayStatus,
   preferredStripeNetwork,
@@ -8,7 +8,7 @@ import {
   stripeStatusPresentation,
   validateStripeSession,
 } from "./stripe-onramp";
-import { parseStripeWebhookEvent, verifyStripeWebhookSignature } from "./stripe-onramp.server";
+import { parseStripeWebhookEvent, readStripeConfig, verifyStripeWebhookSignature } from "./stripe-onramp.server";
 
 const ADDRESS = "0x694C2Fd739e13483a63fa874F49797d87c69dB1d";
 const REFERENCE = "5ab21624-d612-45f0-a214-b499bda2a0e5";
@@ -64,6 +64,32 @@ describe("Stripe onramp destination lock", () => {
 });
 
 describe("Stripe key configuration and status wording", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("reads the saved STRIPE_SECRET and STRIPE_KEY names", () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "");
+    vi.stubEnv("STRIPE_PUBLISHABLE_KEY", "");
+    vi.stubEnv("STRIPE_SECRET", "rk_live_example");
+    vi.stubEnv("STRIPE_KEY", "pk_live_example");
+    expect(readStripeConfig()).toEqual({
+      secretKey: "rk_live_example",
+      publishableKey: "pk_live_example",
+      livemode: true,
+    });
+  });
+
+  it("accepts the saved entries in either order without exposing the secret", () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "");
+    vi.stubEnv("STRIPE_PUBLISHABLE_KEY", "");
+    vi.stubEnv("STRIPE_SECRET", "pk_live_example");
+    vi.stubEnv("STRIPE_KEY", "rk_live_example");
+    expect(readStripeConfig()).toEqual({
+      secretKey: "rk_live_example",
+      publishableKey: "pk_live_example",
+      livemode: true,
+    });
+  });
+
   it("accepts matching restricted or standard keys by mode", () => {
     expect(stripeKeyMode("rk_test_example")).toBe("test");
     expect(stripeKeysMatch("rk_live_example", "pk_live_example")).toBe(true);

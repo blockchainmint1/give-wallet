@@ -18,8 +18,10 @@ export type StripeConfig = {
 
 /** Environment is read per request on Workers. No credential value is logged. */
 export function readStripeConfig(): StripeConfig | null {
-  const secretKey = process.env["STRIPE_SECRET_KEY"]?.trim() ?? "";
-  const publishableKey = process.env["STRIPE_PUBLISHABLE_KEY"]?.trim() ?? "";
+  const first = (process.env["STRIPE_SECRET_KEY"] || process.env["STRIPE_SECRET"])?.trim() ?? "";
+  const second = (process.env["STRIPE_PUBLISHABLE_KEY"] || process.env["STRIPE_KEY"])?.trim() ?? "";
+  const secretKey = stripeKeysMatch(first, second) ? first : stripeKeysMatch(second, first) ? second : "";
+  const publishableKey = secretKey === first ? second : secretKey === second ? first : "";
   const mode = stripeKeyMode(secretKey);
   if (!mode || !stripeKeysMatch(secretKey, publishableKey)) return null;
   return { secretKey, publishableKey, livemode: mode === "live" };
