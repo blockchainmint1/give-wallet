@@ -380,3 +380,13 @@
 - [ ] Needs Bobby: connect `pay.give.nectar-pay.com` to this project in Project Settings → Domains (not as the primary address), and check whether Stripe needs it on its approved-domain list.
 - Platform finding: every connected address except the primary is forwarded to the primary, so the dedicated address only serves once the primary is unset; the Worker then redirects the hosting default host to the wallet. Connect the address and unset the primary only AFTER `7224ad28c8c4557f69b4609530469a70e3abe9ae` is published (today's live code would serve a full wallet there).
 - [ ] Awaiting auditor: COOP exemptions (`/sso`, `/bridge-return`), the address arrangement, proposed migration 0018 (livemode kept; not applied), publish of `7224ad28c8c4557f69b4609530469a70e3abe9ae` with the switch off.
+
+## Audit report 30 (Dec 16, 21:47 UTC) — recorded, awaiting Bobby's go-ahead
+
+- Confirmed live: `cfb0d00` served, wallet CSP names no Stripe host, unsigned webhook POST returns 401, applied 0017 matches the cleared SQL.
+- `7224ad2` CLEARED to publish with `STRIPE_ONRAMP_VISIBLE = false` (438 tests, typecheck clean). Opener-policy exemptions (`/sso`, `/bridge-return`, Stripe window) ACCEPTED. Address arrangement ACCEPTED. Migration 0018 (keep stored livemode on mismatch) CLEARED.
+- Required order: (1) publish `7224ad2`, (2) connect `pay.give.nectar-pay.com`, (3) unset the primary address, then show five public checks: wallet domain unchanged; default host page 302s to wallet domain; window path on `pay.give` serves the window page with Stripe CSP and no opener-policy header; `/wallet` on `pay.give` redirects to wallet domain; whether Stripe's dashboard needs the new address registered.
+- Still held: webhook secret + one signed event accepted and one altered refused; no-payment form load on the production pair; iOS home-screen pop-up behaviour; activation commit reviewed alone; one small purchase with Bobby's separate approval.
+- Watch after publish: first real Honest Money backup sign-in and Bridge terms return under the new opener policy (reasoned, not exercised).
+- [ ] Bobby's go-ahead to publish `7224ad2` (switch off)
+- [ ] Bobby's go-ahead to apply migration 0018
