@@ -395,6 +395,8 @@
 
 - [x] Published with `STRIPE_ONRAMP_VISIBLE = false` from the cleared tree (`7224ad2` code, `c8dbc34` notes on top) at ~21:49 UTC. Security scan before publish: no critical findings (three info notes on public directory tables).
 - [x] Migration 0018 applied through the migration tool as `drizzle/migrations/0018_stripe_onramp_livemode_keep.sql`; body verified byte-identical to the cleared proposal, only the header comment differs. `src/integrations/supabase/types.ts` unchanged by the regeneration.
+- [x] Database verified after apply: `record_stripe_onramp_event` has 14 arguments, the mismatch branch now keeps the stored `livemode` through `COALESCE(s.livemode, p_livemode)`, and the normal path still records the reported mode.
+- [ ] Edge lag: the platform recorded the publish (`published_commit_sha` `c8dbc34`, `published_at` 21:50:48 UTC), but `wallet.give.nectar-pay.com` still serves the `cfb0d00` bundle as of 21:57 UTC. Do NOT connect `pay.give.nectar-pay.com` until the live page's `data-commit-sha` shows the new version — the old code would otherwise serve a full wallet at the new address.
 - [ ] Next in the auditor's required order: connect `pay.give.nectar-pay.com` in Project Settings → Domains (not primary), then unset the primary address, then run the five public checks report 30 asked for.
 - [ ] Watch: first real Honest Money backup sign-in and Bridge terms return under the new opener policy.
 - Still held: webhook secret + one signed event proven; no-payment form load on the production pair; iOS home-screen pop-up behaviour; activation commit reviewed alone; one small purchase with Bobby's separate approval.
