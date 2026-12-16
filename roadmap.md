@@ -337,3 +337,8 @@
 - [x] The wallet's own setup code still refuses the pair. Checked without printing either value: the entry saved as `stripe_secret` is a valid Stripe server key (Stripe's API recognises it and returns a permission error, not an invalid-key error), and it stays valid after removing invisible pasted characters.
 - [ ] The entry saved as `stripe_key` is not a Stripe publishable key — it does not have the publishable-key form, with or without invisible characters. Bobby to re-copy it from Stripe Dashboard → Developers → API keys → Publishable key and re-save it; the secure replace form is opened for him.
 - [ ] After the publishable key is correct: confirm the restricted key holds the Crypto Onramp permission, then run one real purchase from an unlocked wallet with a verified USDC address.
+- [x] Bobby re-saved the publishable key. The wallet's own setup code now accepts the pair and reports live mode.
+- [x] Stripe's API confirms the saved server key: it reads Crypto Onramp sessions (HTTP 200) and is allowed to create them (a deliberately invalid create request returns a parameter error, not a permission error). Nothing was created.
+- [x] Phone-sized browser run (390×844) with a fresh test wallet: the Top up sheet shows "Buy USDC with Stripe" with no console errors.
+- [ ] Webhook signing secret is still not saved, so automatic purchase-status updates are not live; the panel still reads status from the database.
+- [ ] One real purchase from an unlocked wallet with a verified USDC address has not been made.
