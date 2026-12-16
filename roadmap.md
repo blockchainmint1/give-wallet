@@ -342,3 +342,5 @@
 - [x] Phone-sized browser run (390×844) with a fresh test wallet: the Top up sheet shows "Buy USDC with Stripe" with no console errors.
 - [ ] Webhook signing secret is still not saved, so automatic purchase-status updates are not live; the panel still reads status from the database.
 - [ ] One real purchase from an unlocked wallet with a verified USDC address has not been made.
+- [x] Bobby chose audit review next. Full suite against the current code: 418 tests across 52 files pass. Auditor handoff v2 prepared for code target `cafdc6fa59f71f8e349bad335e1c3518fb8083f2`; current HEAD `bd0147c15bd134ad4f2b2910f13fcde5a61faaf1` is notes-only above it.
+- [ ] Activation warning for auditor: the saved live key pair enables Stripe as soon as this code is published; there is no separate launch switch, and the webhook secret is still absent. Hold publication for explicit audit clearance and an approved webhook/enablement sequence.
