@@ -5,6 +5,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useLocation,
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
@@ -17,6 +18,7 @@ import { OfflineGate } from "@/components/offline-gate";
 import { NearbyAlerts } from "@/components/nearby-alerts";
 import { InstallInstructionsAutoPopup } from "@/components/install-app-prompt";
 import { useEcosystemSites } from "@/lib/ecosystem/sites";
+import { STRIPE_ONRAMP_PATH } from "@/lib/bridge/stripe-onramp-origin";
 
 
 import appCss from "../styles.css?url";
@@ -132,6 +134,13 @@ function RootShell({ children }: { children: React.ReactNode }) {
 }
 
 function RootComponent() {
+  const { pathname } = useLocation();
+  // Stripe's frame gets no wallet/auth providers, approval prompts, install prompts or alerts.
+  if (pathname === STRIPE_ONRAMP_PATH) return <Outlet />;
+  return <StandardRoot />;
+}
+
+function StandardRoot() {
   const { queryClient } = Route.useRouteContext();
   useEcosystemSites();
 

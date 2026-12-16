@@ -33,3 +33,6 @@ export const KYC_CHANNEL = "nectargive-bridge-kyc";
 /** Bridge Topup (bank transfer) is kept but hidden from the Top up screen: Bridge
  *  has no bank pull. Showing it again is a release decision, not a code change elsewhere. */
 export const BANK_TOPUP_VISIBLE: boolean = false;
+/** Stripe stays hidden after publication until its webhook proof and separate reviewed activation.
+ *  Server session creation checks this same switch; credentials alone never activate purchases. */
+export const STRIPE_ONRAMP_VISIBLE: boolean = false;

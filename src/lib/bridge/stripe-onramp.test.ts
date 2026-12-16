@@ -8,7 +8,15 @@ import {
   stripeStatusPresentation,
   validateStripeSession,
 } from "./stripe-onramp";
-import { parseStripeWebhookEvent, readStripeConfig, verifyStripeWebhookSignature } from "./stripe-onramp.server";
+import {
+  StripeBodyTooLargeError,
+  parseStripeWebhookEvent,
+  readActiveStripeConfig,
+  readStripeConfig,
+  readStripeWebhookBody,
+  stripeActivationAllowed,
+  verifyStripeWebhookSignature,
+} from "./stripe-onramp.server";
 
 const ADDRESS = "0x694C2Fd739e13483a63fa874F49797d87c69dB1d";
 const REFERENCE = "5ab21624-d612-45f0-a214-b499bda2a0e5";
@@ -40,15 +48,26 @@ function session(overrides: Record<string, unknown> = {}) {
 }
 
 describe("Stripe onramp destination lock", () => {
-  it("prefers Base and otherwise uses only a verified Ethereum rail", () => {
-    expect(preferredStripeNetwork(["ethereum", "base"])).toBe("base");
+  it("uses Ethereum, the rail Stripe's live account accepted, and does not offer unproven Base", () => {
+    expect(preferredStripeNetwork(["ethereum", "base"])).toBe("ethereum");
     expect(preferredStripeNetwork(["ethereum"])).toBe("ethereum");
+    expect(preferredStripeNetwork(["base"])).toBeNull();
     expect(preferredStripeNetwork([])).toBeNull();
   });
 
   it("accepts a session only when every locked value matches", () => {
     const checked = validateStripeSession(session(), { reference: REFERENCE, depositAddress: ADDRESS.toLowerCase(), network: "base", livemode: false });
     expect(checked.id).toBe("cos_Test123");
+  });
+
+  it("accepts Stripe's initialized reply with null singular selections and locked lists", () => {
+    const initialized = session({ transaction_details: {
+      ...session().transaction_details,
+      destination_currency: null,
+      destination_network: null,
+    } });
+    const checked = validateStripeSession(initialized, { reference: REFERENCE, depositAddress: ADDRESS, network: "base", livemode: false });
+    expect(checked.transaction_details.destination_currencies).toEqual(["usdc"]);
   });
 
   it.each([
@@ -102,6 +121,24 @@ describe("Stripe key configuration and status wording", () => {
     expect(stripeKeysMatch("unknown", "pk_live_example")).toBe(false);
   });
 
+  it("requires the reviewed switch, a key pair and the webhook secret together", () => {
+    const config = { secretKey: "rk_live_example", publishableKey: "pk_live_example", livemode: true };
+    expect(stripeActivationAllowed(false, config, "whsec_example")).toBe(false);
+    expect(stripeActivationAllowed(true, null, "whsec_example")).toBe(false);
+    expect(stripeActivationAllowed(true, config, "")).toBe(false);
+    expect(stripeActivationAllowed(true, config, "whsec_example")).toBe(true);
+  });
+
+  it("keeps the active config off while the reviewed switch is false", () => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "");
+    vi.stubEnv("STRIPE_PUBLISHABLE_KEY", "");
+    vi.stubEnv("STRIPE_SECRET", "rk_live_example");
+    vi.stubEnv("STRIPE_KEY", "pk_live_example");
+    vi.stubEnv("STRIPE_ONRAMP_WEBHOOK_SECRET", "whsec_example");
+    expect(readStripeConfig()).not.toBeNull();
+    expect(readActiveStripeConfig()).toBeNull();
+  });
+
   it("does not describe USDC delivery as TSD already credited", () => {
     expect(stripeStatusPresentation("fulfillment_complete").title).toBe("USDC delivered");
     expect(stripeStatusPresentation("fulfillment_complete").detail).toContain("TSD conversion happens separately");
@@ -133,6 +170,18 @@ describe("Stripe webhook verification", () => {
     expect(verifyStripeWebhookSignature(raw, `t=${timestamp - 301},v1=${signature}`, secret, now)).toBe(false);
     expect(verifyStripeWebhookSignature(raw, `t=${timestamp},v1=${"0".repeat(64)}`, secret, now)).toBe(false);
     expect(verifyStripeWebhookSignature(raw, null, secret, now)).toBe(false);
+  });
+
+  it("caps declared and streamed webhook bodies without changing accepted raw bytes", async () => {
+    const raw = JSON.stringify({ ok: true });
+    expect(await readStripeWebhookBody(new Request("https://wallet.example/webhook", { method: "POST", body: raw }), 1024)).toBe(raw);
+    const tooLarge = "x".repeat(1025);
+    await expect(readStripeWebhookBody(new Request("https://wallet.example/webhook", {
+      method: "POST", headers: { "content-length": "1025" }, body: tooLarge,
+    }), 1024)).rejects.toBeInstanceOf(StripeBodyTooLargeError);
+    await expect(readStripeWebhookBody(new Request("https://wallet.example/webhook", {
+      method: "POST", body: tooLarge,
+    }), 1024)).rejects.toBeInstanceOf(StripeBodyTooLargeError);
   });
 
   it("validates the complete updated-session event after verification", () => {

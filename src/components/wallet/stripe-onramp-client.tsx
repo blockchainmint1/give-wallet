@@ -39,6 +39,7 @@ export default function StripeOnrampClient({
       .then((onramp) => {
         if (cancelled) return;
         if (!onramp) {
+          console.warn("[stripe onramp] browser loader returned no widget");
           onError();
           return;
         }
@@ -48,8 +49,10 @@ export default function StripeOnrampClient({
         session.addEventListener("onramp_session_updated", handleUpdate);
         session.mount(element);
       })
-      .catch(() => {
-        if (!cancelled) onError();
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        console.warn("[stripe onramp] widget initialization failed", error instanceof Error ? error.name : "unknown");
+        onError();
       });
 
     return () => {

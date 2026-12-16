@@ -7,11 +7,10 @@ export const STRIPE_UNAVAILABLE = "Stripe top up is temporarily unavailable. Use
 export const STRIPE_NETWORKS = ["base", "ethereum"] as const;
 export type StripeNetwork = (typeof STRIPE_NETWORKS)[number];
 
-/** Prefer Base when the verified TSD record supports it; never invent a rail. */
+/** Stripe's live account refused wallet_addresses[base] on Dec 16. Use only its
+ *  proven Ethereum rail; do not offer Base again without a fresh live acceptance test. */
 export function preferredStripeNetwork(rails: readonly DepositRail[]): StripeNetwork | null {
-  if (rails.includes("base")) return "base";
-  if (rails.includes("ethereum")) return "ethereum";
-  return null;
+  return rails.includes("ethereum") ? "ethereum" : null;
 }
 
 export function stripeNetworkLabel(network: StripeNetwork): string {
@@ -71,6 +70,21 @@ export const StripeSessionSchema = z.object({
 });
 
 export type StripeSession = z.infer<typeof StripeSessionSchema>;
+type TransactionDetails = StripeSession["transaction_details"];
+
+/** Stripe's initialized reply can leave the singular selection null. The locked
+ *  one-item lists remain authoritative; a non-null singular choice must still match. */
+export function stripeSessionCurrency(details: TransactionDetails): string | null {
+  if (details.destination_currency) return details.destination_currency;
+  const currencies = details.destination_currencies;
+  return currencies?.length === 1 ? currencies[0] ?? null : null;
+}
+
+export function stripeSessionNetwork(details: TransactionDetails): string | null {
+  if (details.destination_network) return details.destination_network;
+  const networks = details.destination_networks;
+  return networks?.length === 1 ? networks[0] ?? null : null;
+}
 
 /** A client secret is returned only when Stripe confirms every locked parameter. */
 export function validateStripeSession(raw: unknown, expected: {
@@ -88,8 +102,8 @@ export function validateStripeSession(raw: unknown, expected: {
     session.livemode === expected.livemode &&
     session.metadata?.reference === expected.reference &&
     session.client_secret.startsWith(`${session.id}_secret_`) &&
-    details.destination_currency === "usdc" &&
-    details.destination_network === expected.network &&
+    stripeSessionCurrency(details) === "usdc" &&
+    stripeSessionNetwork(details) === expected.network &&
     details.lock_wallet_address === true &&
     oneCurrency && oneNetwork &&
     suppliedAddress?.toLowerCase() === expected.depositAddress.toLowerCase();

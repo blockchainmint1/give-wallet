@@ -27,6 +27,7 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as SsoRouteImport } from './routes/sso'
+import { Route as StripeOnrampWindowRouteImport } from './routes/stripe-onramp-window'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AuthenticatedAppRouteImport } from './routes/_authenticated.app'
 import { Route as AuthenticatedRecoverWalletRouteImport } from './routes/_authenticated.recover-wallet'
@@ -147,6 +148,11 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
 const SsoRoute = SsoRouteImport.update({
   id: '/sso',
   path: '/sso',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StripeOnrampWindowRoute = StripeOnrampWindowRouteImport.update({
+  id: '/stripe-onramp-window',
+  path: '/stripe-onramp-window',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermsRoute = TermsRouteImport.update({
@@ -338,6 +344,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sso': typeof SsoRoute
+  '/stripe-onramp-window': typeof StripeOnrampWindowRoute
   '/terms': typeof TermsRoute
   '/app': typeof AuthenticatedAppRoute
   '/recover-wallet': typeof AuthenticatedRecoverWalletRoute
@@ -389,6 +396,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sso': typeof SsoRoute
+  '/stripe-onramp-window': typeof StripeOnrampWindowRoute
   '/terms': typeof TermsRoute
   '/app': typeof AuthenticatedAppRoute
   '/recover-wallet': typeof AuthenticatedRecoverWalletRoute
@@ -442,6 +450,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sso': typeof SsoRoute
+  '/stripe-onramp-window': typeof StripeOnrampWindowRoute
   '/terms': typeof TermsRoute
   '/_authenticated/app': typeof AuthenticatedAppRoute
   '/_authenticated/recover-wallet': typeof AuthenticatedRecoverWalletRoute
@@ -495,6 +504,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sitemap.xml'
     | '/sso'
+    | '/stripe-onramp-window'
     | '/terms'
     | '/app'
     | '/recover-wallet'
@@ -546,6 +556,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sitemap.xml'
     | '/sso'
+    | '/stripe-onramp-window'
     | '/terms'
     | '/app'
     | '/recover-wallet'
@@ -598,6 +609,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sitemap.xml'
     | '/sso'
+    | '/stripe-onramp-window'
     | '/terms'
     | '/_authenticated/app'
     | '/_authenticated/recover-wallet'
@@ -651,6 +663,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   SsoRoute: typeof SsoRoute
+  StripeOnrampWindowRoute: typeof StripeOnrampWindowRoute
   TermsRoute: typeof TermsRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   ClaimTokenRoute: typeof ClaimTokenRoute
@@ -807,6 +820,13 @@ declare module '@tanstack/react-router' {
       path: '/sso'
       fullPath: '/sso'
       preLoaderRoute: typeof SsoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stripe-onramp-window': {
+      id: '/stripe-onramp-window'
+      path: '/stripe-onramp-window'
+      fullPath: '/stripe-onramp-window'
+      preLoaderRoute: typeof StripeOnrampWindowRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms': {
@@ -1082,6 +1102,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   SsoRoute: SsoRoute,
+  StripeOnrampWindowRoute: StripeOnrampWindowRoute,
   TermsRoute: TermsRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   ClaimTokenRoute: ClaimTokenRoute,

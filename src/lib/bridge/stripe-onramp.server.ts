@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { z } from "zod";
+import { STRIPE_ONRAMP_VISIBLE } from "./bridge-presentation";
 import {
   STRIPE_API_VERSION,
   StripeSessionSchema,
@@ -25,6 +26,42 @@ export function readStripeConfig(): StripeConfig | null {
   const mode = stripeKeyMode(secretKey);
   if (!mode || !stripeKeysMatch(secretKey, publishableKey)) return null;
   return { secretKey, publishableKey, livemode: mode === "live" };
+}
+
+/** Pure rule pinned by tests: a publish, a key pair, or a webhook secret alone cannot activate Stripe. */
+export function stripeActivationAllowed(visible: boolean, config: StripeConfig | null, webhookSecret: string): boolean {
+  return visible && config !== null && Boolean(webhookSecret.trim());
+}
+
+export function readActiveStripeConfig(): StripeConfig | null {
+  const config = readStripeConfig();
+  const webhookSecret = process.env["STRIPE_ONRAMP_WEBHOOK_SECRET"] ?? "";
+  return stripeActivationAllowed(STRIPE_ONRAMP_VISIBLE, config, webhookSecret) ? config : null;
+}
+
+export const STRIPE_WEBHOOK_BODY_LIMIT = 256 * 1024;
+export class StripeBodyTooLargeError extends Error {}
+
+/** Content-Length is only an early refusal; the streamed count is the actual cap. */
+export async function readStripeWebhookBody(request: Request, limit = STRIPE_WEBHOOK_BODY_LIMIT): Promise<string> {
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > limit) throw new StripeBodyTooLargeError();
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let raw = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel().catch(() => undefined);
+      throw new StripeBodyTooLargeError();
+    }
+    raw += decoder.decode(value, { stream: true });
+  }
+  return raw + decoder.decode();
 }
 
 export class StripeRequestError extends Error {
@@ -55,10 +92,8 @@ export async function createStripeSession(input: {
   customerIp: string | null;
 }): Promise<StripeSession> {
   const body = new URLSearchParams();
-  body.set("destination_currency", "usdc");
-  body.set("destination_network", input.network);
-  body.set("destination_currencies[0]", "usdc");
-  body.set("destination_networks[0]", input.network);
+  body.set("destination_currencies[]", "usdc");
+  body.set("destination_networks[]", input.network);
   body.set(`wallet_addresses[${input.network}]`, input.depositAddress);
   body.set("lock_wallet_address", "true");
   body.set("metadata[reference]", input.reference);
@@ -91,9 +126,10 @@ export async function createStripeSession(input: {
     // Handled below as a provider failure without exposing the response body.
   }
   if (!response.ok) {
-    const error = (payload as { error?: { code?: unknown } } | null)?.error;
+    const error = (payload as { error?: { code?: unknown; param?: unknown } } | null)?.error;
     const code = typeof error?.code === "string" ? error.code : null;
-    console.warn("[stripe onramp] session refused", response.status, code ?? "no_code");
+    const param = typeof error?.param === "string" && /^[a-z_][a-z0-9_[\]]{0,80}$/i.test(error.param) ? error.param : "no_param";
+    console.warn("[stripe onramp] session refused", response.status, code ?? "no_code", param);
     throw new StripeRequestError(response.status, code, safeProviderReason(response.status, code));
   }
   return validateStripeSession(payload, {

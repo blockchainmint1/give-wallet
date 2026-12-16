@@ -1,9 +1,7 @@
-import { lazy, Suspense, useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClientOnly } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { CreditCard, Loader2 } from "lucide-react";
-import type { OnrampSessionResult } from "@stripe/crypto";
 import { Button } from "@/components/ui/button";
 import { useWallet } from "@/lib/wallet/wallet-context";
 import { stripeEnvelope } from "@/lib/bridge/stripe-onramp-envelope";
@@ -18,8 +16,11 @@ import {
   type StripeDisplayStatus,
   type StripeNetwork,
 } from "@/lib/bridge/stripe-onramp";
-
-const StripeClient = lazy(() => import("./stripe-onramp-client"));
+import {
+  StripeWindowMessageSchema,
+  stripeOriginForWallet,
+  stripeWindowUrl,
+} from "@/lib/bridge/stripe-onramp-origin";
 
 type ActiveSession = {
   clientSecret: string;
@@ -27,6 +28,8 @@ type ActiveSession = {
   publishableKey: string;
   livemode: boolean;
   network: StripeNetwork;
+  parentOrigin: string;
+  stripeOrigin: string;
 };
 
 export function StripeOnrampPanel({ address }: { address: string | null }) {
@@ -40,6 +43,11 @@ export function StripeOnrampPanel({ address }: { address: string | null }) {
   const [status, setStatus] = useState<StripeDisplayStatus>("creating");
   const [widgetReady, setWidgetReady] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [popupBlocked, setPopupBlocked] = useState(false);
+  const popup = useRef<Window | null>(null);
+  const popupOrigin = useRef<string | null>(null);
+  const childReady = useRef(false);
+  const activeRef = useRef<ActiveSession | null>(null);
 
   const config = useQuery({
     queryKey: ["stripe-onramp-config"],
@@ -62,27 +70,81 @@ export function StripeOnrampPanel({ address }: { address: string | null }) {
   const refreshHistory = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["stripe-onramp-history", address] });
   }, [queryClient, address]);
-  const handleChange = useCallback((session: OnrampSessionResult) => {
-    setStatus(session.status);
-    if (session.status === "fulfillment_complete" || session.status === "rejected" || session.status === "error") refreshHistory();
-  }, [refreshHistory]);
-  const handleReady = useCallback(() => setWidgetReady(true), []);
-  const handleWidgetError = useCallback(() => {
-    setNote("Stripe couldn't load. Check your connection and try again.");
+
+  const postSession = useCallback((session: ActiveSession) => {
+    popup.current?.postMessage({
+      type: "nectargive:stripe-session",
+      sessionId: session.sessionId,
+      clientSecret: session.clientSecret,
+      publishableKey: session.publishableKey,
+      livemode: session.livemode,
+      network: session.network,
+    }, session.stripeOrigin);
   }, []);
 
+  useEffect(() => {
+    activeRef.current = active;
+    if (active && childReady.current) postSession(active);
+  }, [active, postSession]);
+
+  useEffect(() => {
+    const receive = (event: MessageEvent) => {
+      const expectedOrigin = popupOrigin.current;
+      if (!expectedOrigin || event.origin !== expectedOrigin || event.source !== popup.current) return;
+      const parsed = StripeWindowMessageSchema.safeParse(event.data);
+      if (!parsed.success) return;
+      const message = parsed.data;
+      if (message.type === "nectargive:stripe-window-ready") {
+        childReady.current = true;
+        if (activeRef.current) postSession(activeRef.current);
+        return;
+      }
+      const active = activeRef.current;
+      if (!active || message.sessionId !== active.sessionId) return;
+      if (message.type === "nectargive:stripe-error") {
+        setNote(message.message);
+        return;
+      }
+      setWidgetReady(true);
+      setStatus(message.status);
+      if (message.status === "fulfillment_complete" || message.status === "rejected" || message.status === "error") refreshHistory();
+    };
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, [postSession, refreshHistory]);
+
   if (!usable || config.data?.enabled !== true) return null;
+
+  function openStripeWindow(parentOrigin: string, stripeOrigin: string) {
+    const url = stripeWindowUrl(parentOrigin);
+    const opened = url ? window.open(url, "_blank") : null;
+    popup.current = opened;
+    popupOrigin.current = stripeOrigin;
+    childReady.current = false;
+    setPopupBlocked(!opened);
+    return opened;
+  }
 
   function start() {
     const mnemonic = wallet.mnemonic;
     const publishableKey = config.data?.publishableKey;
-    if (!mnemonic || !publishableKey || create.isPending) return;
+    const stripeOrigin = config.data?.stripeOrigin;
+    const parentOrigin = window.location.origin;
+    if (!mnemonic || !publishableKey || !stripeOrigin || create.isPending) return;
+    if (stripeOriginForWallet(parentOrigin) !== stripeOrigin) {
+      setNote("Open NectarGIVE from its official wallet address before starting Stripe.");
+      return;
+    }
     setNote(null);
+    setActive(null);
+    openStripeWindow(parentOrigin, stripeOrigin);
     create.mutate(
       stripeEnvelope(mnemonic, "stripe-onramp-create", {}),
       {
         onSuccess: (result) => {
           if (!result.ok) {
+            popup.current?.close();
+            popup.current = null;
             setNote(result.reason);
             refreshHistory();
             return;
@@ -95,10 +157,14 @@ export function StripeOnrampPanel({ address }: { address: string | null }) {
             publishableKey,
             livemode: result.livemode,
             network: result.network,
+            parentOrigin,
+            stripeOrigin,
           });
           refreshHistory();
         },
         onError: () => {
+          popup.current?.close();
+          popup.current = null;
           setNote("Couldn't start Stripe. Check recent top ups before trying again.");
           refreshHistory();
         },
@@ -108,6 +174,7 @@ export function StripeOnrampPanel({ address }: { address: string | null }) {
 
   if (active) {
     const copy = stripeStatusPresentation(status);
+    const windowUrl = stripeWindowUrl(active.parentOrigin);
     return (
       <section className="space-y-3 rounded-2xl border-2 border-primary/50 bg-card p-4" aria-labelledby="stripe-active-title">
         <div className="flex items-start justify-between gap-3">
@@ -117,18 +184,16 @@ export function StripeOnrampPanel({ address }: { address: string | null }) {
           </div>
           {!active.livemode && <span className="shrink-0 rounded-full border border-primary/40 px-2 py-1 font-mono text-[10px] uppercase text-primary">Test mode</span>}
         </div>
-        {!widgetReady && <p role="status" className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" /> Loading Stripe…</p>}
-        <ClientOnly fallback={<div className="min-h-[420px] rounded-2xl bg-background" />}>
-          <Suspense fallback={<div className="min-h-[420px] rounded-2xl bg-background" />}>
-            <StripeClient
-              publishableKey={active.publishableKey}
-              clientSecret={active.clientSecret}
-              onReady={handleReady}
-              onChange={handleChange}
-              onError={handleWidgetError}
-            />
-          </Suspense>
-        </ClientOnly>
+        <div className="rounded-xl border border-border bg-background/60 p-4">
+          <p className="text-sm">Stripe opens in its own full window on NectarGIVE's separate secure address. Your wallet stays here.</p>
+          {!widgetReady && <p role="status" className="mt-3 flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" /> Waiting for Stripe's window…</p>}
+          {popupBlocked && <p role="alert" className="mt-3 text-sm text-primary">Your browser blocked the first window. Tap below to open it.</p>}
+          {windowUrl && (
+            <Button variant="secondary" className="mt-3 min-h-12 w-full rounded-full" onClick={() => openStripeWindow(active.parentOrigin, active.stripeOrigin)}>
+              {popupBlocked ? "Open secure Stripe window" : "Reopen Stripe window"}
+            </Button>
+          )}
+        </div>
         <div role="status" className={`rounded-xl border p-3 text-sm ${copy.tone === "ok" ? "border-success/50 bg-success/10" : copy.tone === "bad" ? "border-destructive/50 bg-destructive/10" : "border-primary/40 bg-primary/10"}`}>
           <p className="font-semibold">{copy.title}</p>
           <p className="text-muted-foreground">{copy.detail}</p>

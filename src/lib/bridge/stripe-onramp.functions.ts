@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { parseStripeDisplayStatus, preferredStripeNetwork, STRIPE_UNAVAILABLE, type StripeOnrampHistoryItem } from "./stripe-onramp";
+import { stripeOriginForWallet } from "./stripe-onramp-origin";
 
 const Addr = z.string().regex(/^T[1-9A-HJ-NP-Za-km-z]{25,40}$/);
 const Envelope = z.object({
@@ -15,20 +16,22 @@ const Envelope = z.object({
 /** The publishable key is safe for Stripe's browser SDK; the secret key never leaves the server. */
 export const stripeOnrampConfig = createServerFn({ method: "GET" })
   .handler(async () => {
-    const { readStripeConfig } = await import("./stripe-onramp.server");
-    const config = readStripeConfig();
-    return config
-      ? { enabled: true as const, publishableKey: config.publishableKey, livemode: config.livemode }
-      : { enabled: false as const, publishableKey: null, livemode: null };
+    const { readActiveStripeConfig } = await import("./stripe-onramp.server");
+    const config = readActiveStripeConfig();
+    const stripeOrigin = stripeOriginForWallet(new URL(getRequest().url).origin);
+    return config && stripeOrigin
+      ? { enabled: true as const, publishableKey: config.publishableKey, livemode: config.livemode, stripeOrigin }
+      : { enabled: false as const, publishableKey: null, livemode: null, stripeOrigin: null };
   });
 
 /** Mint only against a fresh, server-verified permanent USDC receiving record. */
 export const createStripeOnrampSession = createServerFn({ method: "POST" })
   .inputValidator((d) => Envelope.parse(d))
   .handler(async ({ data }) => {
-    const { readStripeConfig, createStripeSession, StripeRequestError } = await import("./stripe-onramp.server");
-    const config = readStripeConfig();
-    if (!config) return { ok: false as const, reason: STRIPE_UNAVAILABLE };
+    const { readActiveStripeConfig, createStripeSession, StripeRequestError } = await import("./stripe-onramp.server");
+    const config = readActiveStripeConfig();
+    const stripeOrigin = stripeOriginForWallet(new URL(getRequest().url).origin);
+    if (!config || !stripeOrigin) return { ok: false as const, reason: STRIPE_UNAVAILABLE };
 
     const { openEnvelope } = await import("./bridge.server");
     const sb = await openEnvelope(data, "stripe-onramp-create");
@@ -41,15 +44,15 @@ export const createStripeOnrampSession = createServerFn({ method: "POST" })
     const network = preferredStripeNetwork(state.deposit.rails);
     if (!network) return { ok: false as const, reason: "Your verified USDC address isn't available on a Stripe-supported network." };
     const reference = crypto.randomUUID();
-    const { error: insertError } = await sb.from("stripe_onramp_sessions").insert({
+    const { claimStripeOnrampSession } = await import("./stripe-onramp-claim.server");
+    const claim = await claimStripeOnrampSession(sb, {
       reference,
-      owner_address: data.owner,
-      deposit_address: state.deposit.depositAddress.toLowerCase(),
-      destination_currency: "usdc",
-      destination_network: network,
-      status: "creating",
+      owner: data.owner,
+      depositAddress: state.deposit.depositAddress,
+      network,
     });
-    if (insertError) return { ok: false as const, reason: "Couldn't prepare your Stripe purchase. Try again." };
+    if (claim === "wait") return { ok: false as const, reason: "A Stripe purchase was started in the last minute. Check recent top ups or wait a minute." };
+    if (claim !== "ok") return { ok: false as const, reason: "Couldn't prepare your Stripe purchase. Try again." };
 
     const { clientIp } = await import("../rate-limit.server");
     const ip = clientIp(getRequest().headers);

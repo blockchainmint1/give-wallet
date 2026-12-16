@@ -5,9 +5,15 @@ export const Route = createFileRoute("/api/public/stripe-onramp-webhook")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const raw = await request.text();
+        const { readStripeWebhookBody, StripeBodyTooLargeError, verifyStripeWebhookSignature, parseStripeWebhookEvent } = await import("@/lib/bridge/stripe-onramp.server");
+        let raw: string;
+        try {
+          raw = await readStripeWebhookBody(request);
+        } catch (error) {
+          if (error instanceof StripeBodyTooLargeError) return new Response("Payload too large", { status: 413 });
+          return new Response("Could not read payload", { status: 400 });
+        }
         const secret = process.env["STRIPE_ONRAMP_WEBHOOK_SECRET"] ?? "";
-        const { verifyStripeWebhookSignature, parseStripeWebhookEvent } = await import("@/lib/bridge/stripe-onramp.server");
         if (!verifyStripeWebhookSignature(raw, request.headers.get("stripe-signature"), secret)) {
           return new Response("Invalid signature", { status: 401 });
         }
@@ -22,8 +28,9 @@ export const Route = createFileRoute("/api/public/stripe-onramp-webhook")({
         }
         const session = event.data.object;
         if (session.livemode !== event.livemode) return new Response("Invalid payload", { status: 400 });
+        const { stripeSessionCurrency, stripeSessionNetwork } = await import("@/lib/bridge/stripe-onramp");
         const details = session.transaction_details;
-        const network = details.destination_network ?? null;
+        const network = stripeSessionNetwork(details);
         const walletAddress = details.wallet_address ??
           (network ? details.wallet_addresses?.[network] : null) ?? null;
 
@@ -39,7 +46,7 @@ export const Route = createFileRoute("/api/public/stripe-onramp-webhook")({
           p_source_amount: details.source_amount ?? "",
           p_source_currency: details.source_currency ?? "",
           p_destination_amount: details.destination_amount ?? "",
-          p_destination_currency: details.destination_currency ?? "",
+          p_destination_currency: stripeSessionCurrency(details) ?? "",
           p_destination_network: network ?? "",
           p_transaction_id: details.transaction_id ?? "",
           p_session_created: session.created,

@@ -4,6 +4,11 @@ import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { rateLimitForPath } from "./lib/rate-limit.server";
 import { runWithExecutionContext } from "./lib/background.server";
+import {
+  STRIPE_ONRAMP_PATH,
+  isStripeOnrampOrigin,
+  stripeDocumentRedirect,
+} from "./lib/bridge/stripe-onramp-origin";
 
 type ServerEntry = {
   fetch: (request: Request, options?: { context: { nonce: string } }) => Promise<Response> | Response;
@@ -71,6 +76,8 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      const originRedirect = stripeDocumentRedirect(request);
+      if (originRedirect) return Response.redirect(originRedirect, 302);
       const throttled = rateLimitForPath(new URL(request.url).pathname, request.headers);
       if (throttled) return throttled;
       const handler = await getServerEntry();
@@ -87,14 +94,18 @@ export default {
       if (!import.meta.env.DEV) headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
       if (headers.get("content-type")?.includes("text/html")) {
         const development = import.meta.env.DEV;
+        const requestUrl = new URL(request.url);
+        const stripeWindow = requestUrl.pathname === STRIPE_ONRAMP_PATH && isStripeOnrampOrigin(requestUrl.origin);
         headers.set("Content-Security-Policy", [
           "default-src 'self'",
-          `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${development ? " 'unsafe-eval'" : ""} https://maps.googleapis.com https://maps.gstatic.com https://js.stripe.com https://crypto-js.stripe.com`,
+          `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${development ? " 'unsafe-eval'" : ""} https://maps.googleapis.com https://maps.gstatic.com${stripeWindow ? " https://js.stripe.com https://crypto-js.stripe.com" : ""}`,
           "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://api.fontshare.com",
           "font-src 'self' https://fonts.gstatic.com https://cdn.fontshare.com data:",
           "img-src 'self' https: data: blob:",
-          "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.lovable.app https://*.lovable.dev https://honest.money https://*.honest.money https://cryptopop.org https://app.nectar-pay.com https://mempool.texitcoin.org https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com https://*.gstatic.com https://api.stripe.com https://crypto.link.com" + (development ? " ws: wss:" : ""),
-          "frame-src 'self' https://*.lovable.dev https://*.lovable.app https://honest.money https://accounts.google.com https://crypto.link.com https://js.stripe.com",
+          `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.lovable.app https://*.lovable.dev https://honest.money https://*.honest.money https://cryptopop.org https://app.nectar-pay.com https://mempool.texitcoin.org https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com https://*.gstatic.com${stripeWindow ? " https://api.stripe.com https://crypto.link.com" : ""}` + (development ? " ws: wss:" : ""),
+          stripeWindow
+            ? "frame-src 'self' https://crypto.link.com https://js.stripe.com https://crypto-js.stripe.com https://m.stripe.network"
+            : "frame-src 'self' https://*.lovable.dev https://*.lovable.app https://honest.money https://accounts.google.com",
           "worker-src 'self' blob:",
           "object-src 'none'", "base-uri 'self'",
           // Security audit M1 + follow-up: only our own pages and the Lovable editor (lovable.dev,
