@@ -435,3 +435,10 @@
 - [ ] Gate 1 still open: the database holds 0 sessions and 0 events, so nothing Stripe-sent has arrived. Builder-signed checks (valid 200 / altered 401 / stale 401) do not satisfy it. Question raised for the auditor: is a Stripe dashboard test delivery enough, or must it be a real session event — and if the latter, the wallet only creates sessions while this switch is on.
 - [ ] Gate 2 still open: iPhone home-screen pop-up check (Chad, with iOS version).
 - [ ] Gate 4 still open: one small real purchase with Bobby's separate approval.
+
+## Audit report 32 (Dec 17): Stripe switch-on `fa1ddf6`
+- Auditor held `fa1ddf6` as a switch-on for everyone; cleared an early-access version instead (same switch plus `STRIPE_PILOT_ONLY = true`, enforced when a purchase is started, button shown only to listed wallets). Bobby's wallet is already on the early-access list (checked Dec 17, 1 row).
+- Gate 1 split: (a) one test notice sent by Stripe itself and accepted live — waits on Bobby in the Stripe dashboard; (b) altered and stale notices refused live — done at the `c86a0de` publish; (c) a real purchase updating its record — proven by the first purchase.
+- Waiting on Bobby: early-access first (auditor's and builder's recommendation) or open to everyone now as a recorded owner decision. Nothing built or published until he answers.
+- Builder note for the early-access build: give Stripe its own list check so the Bridge early-access switch can never open Stripe by accident.
+- Live at time of report: Stripe off, 0 purchases, 0 notices, unsigned notice refused (401).
