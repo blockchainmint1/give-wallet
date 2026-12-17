@@ -443,3 +443,12 @@
 - Builder note for the early-access build: give Stripe its own list check so the Bridge early-access switch can never open Stripe by accident.
 - Live at time of report: Stripe off, 0 purchases, 0 notices, unsigned notice refused (401).
 - Bobby chose "My wallet first" (Dec 17). Built in `9fc2852db97ee1de571c37223371358e03be470d`: `STRIPE_PILOT_ONLY = true`, list check when a purchase starts and before the button shows. 442 tests pass; an unlisted test wallet sees no Stripe at phone size. Waiting on: auditor's short review, Stripe-sent test notice (Bobby), then publish, Bobby's small purchase, Chad's iPhone check, then `STRIPE_PILOT_ONLY = false` reviewed alone.
+
+## Audit report 33 execution (Dec 17, 01:33 UTC)
+
+- [x] Report 33 cleared `9fc2852` (approved-wallets-first Stripe activation) to publish, no required changes; the separate Stripe list check was confirmed as the right shape.
+- [x] Gate 1 settled either way: publish on a Stripe-sent test notice answered 200 if Stripe offers one for the live endpoint, otherwise Bobby's own purchase is the first genuine Stripe-sent event. Record to capture then: the live endpoint's response to that event and the row's status change.
+- [x] Before publish: 442 tests across 53 files pass; security scan shows the same three warn-level public-read notes (pop_markets, market_news, games), nothing critical.
+- [x] Publish requested ~01:33 UTC from `3c95bbd` (code `9fc2852`), `STRIPE_ONRAMP_VISIBLE = true`, `STRIPE_PILOT_ONLY = true`.
+- [ ] Owner call open: the approved list holds four wallets (Bobby's `…HvBnc`, two Bobby-approved test wallets, Tim's). All four see the Stripe entry. The list is shared with bank-transfer early access, so removing a row also removes that wallet's bank-transfer access.
+- [ ] Next, in order: Bobby's one small purchase with separate approval -> event row, session complete, USDC on chain, TSD conversion -> Chad's iPhone check -> `STRIPE_PILOT_ONLY = false` reviewed alone.
