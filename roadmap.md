@@ -423,3 +423,15 @@
 - [ ] Gate 2 — iPhone home-screen pop-up check (Chad, with iOS version).
 - [ ] Gate 3 — one-line activation commit prepared and reviewed alone.
 - [ ] Gate 4 — one small real purchase with Bobby's separate approval, then public-chain delivery and TSD conversion evidence.
+
+## Stripe activation switch prepared (Dec 17, 01:05 UTC)
+
+- [x] Bobby confirmed the Stripe notice address is `https://wallet.give.nectar-pay.com/api/public/stripe-onramp-webhook` — the one the wallet listens on.
+- [x] Bobby chose: prepare the one-line activation now for the auditor's own review; he will make the one small purchase with his own card once it is cleared.
+- [x] Built `fa1ddf64372362e2de5c8cc6c7a9918ca40ca1c6` (2 files, +8/−5): `STRIPE_ONRAMP_VISIBLE` false -> true, plus the test that pinned the old off state now pinning keys-alone-off / keys-plus-webhook-secret-on. 439 tests across 53 files pass; preview build OK.
+- [x] Phone-sized (390x844) preview run with a freshly created test wallet: Top up shows "BUY USDC WITH STRIPE" and its button, no page errors. The button was not pressed — no Stripe session created, no money moved.
+- [x] Security scan 01:04 UTC: 3 warn-level public-read notes (pop_markets, market_news, games), nothing critical, no new finding.
+- [ ] NOT published. Live site still serves `703074f` with the switch off. Auditor handoff `nectargive-stripe-activation-audit-dec17.md`.
+- [ ] Gate 1 still open: the database holds 0 sessions and 0 events, so nothing Stripe-sent has arrived. Builder-signed checks (valid 200 / altered 401 / stale 401) do not satisfy it. Question raised for the auditor: is a Stripe dashboard test delivery enough, or must it be a real session event — and if the latter, the wallet only creates sessions while this switch is on.
+- [ ] Gate 2 still open: iPhone home-screen pop-up check (Chad, with iOS version).
+- [ ] Gate 4 still open: one small real purchase with Bobby's separate approval.
