@@ -160,7 +160,14 @@ function StandardRoot() {
           <NearbyAlerts />
           <InstallInstructionsAutoPopup />
           <PasswordApprovalDialog />
-          <Toaster richColors position="top-center" />
+          {/* Installed iPhone/Android apps draw under the status bar: keep notices
+              (including the "new version, Refresh" prompt) below it so they stay tappable. */}
+          <Toaster
+            richColors
+            position="top-center"
+            offset={{ top: "calc(env(safe-area-inset-top, 0px) + 24px)" }}
+            mobileOffset={{ top: "calc(env(safe-area-inset-top, 0px) + 16px)" }}
+          />
         </WalletProvider>
       </AuthProvider>
     </QueryClientProvider>
