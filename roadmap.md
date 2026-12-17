@@ -478,3 +478,5 @@
   - Live now: 2 TSD sellers (Cory 2.8% fee, $20-$1,770; StephanieBartsch 2.5%, $20-$100).
   - Not verified: a full purchase from a partner wallet delivered to that wallet's address. NectarGIVE has none of this yet (no seller list, no buy link).
   - Waiting on Bobby: whether to build it into Top up now.
+  - Bobby's answer (Dec 17 02:45 UTC): "Yes, build it now". Built in preview only: commit 719eb1ed034740a3edaa147fd6cd648499d49ac5. Top up gains a collapsed "Buy TSD from a person" button; tapping it lists live Seeds TSD sellers and each Buy link carries the unlocked wallet's own TSD address and app key np-give. 449 tests across 55 files pass; phone and desktop check passes against the live Seeds list (scripts/browser-checks/seeds-sellers.py).
+  - Open: auditor review before publishing; one real purchase delivered to a NectarGIVE wallet; "TSD on the way" note not built; privacy page does not yet mention sharing the address with Seeds on tap; guide v39.
