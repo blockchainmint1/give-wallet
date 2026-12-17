@@ -465,3 +465,8 @@
 - [x] Browser regression at 390×844 and 1280×1800: no address request before tap; Stripe fully in view with controlled allowed-history response; tap shows controlled verified details; reopening is collapsed; cached details still wait for tap. No Stripe purchase started.
 - [x] All 442 tests across 53 files pass; build OK. Browser regression retained under scripts/browser-checks.
 - [ ] Independent review and publication. No server/schema/payment changes.
+
+## Queued: P2P TSD sales API with SEEDS and Cannabis Coins (Bobby, Dec 17 2026 02:40 UTC)
+- Starts only after Stripe is done, working and approved (first real purchase proven end-to-end and cleared by the auditor).
+- Then: read the SEEDS (0ce4bcf5-5883-4de0-96d3-b161585d1bf4) and Cannabis Coins (1bbff9b0-9fcd-4b46-8211-734c1738bc17) projects and their chat history, and work out the API for integrating peer-to-peer TSD crypto sales.
+- Nothing built or decided yet. Any design goes to Bobby and the auditor before code.
