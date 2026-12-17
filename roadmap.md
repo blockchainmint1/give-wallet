@@ -459,3 +459,9 @@
 - Our record: 1 session `cos_1UnTnFGbCqiJYknnNLKyAsZ2`, status `initialized`, live mode, USDC on Ethereum locked to `0x694c2fd7…db1d`, 0 events. Stripe's record of the same session: `initialized`, `last_error` null, no customer, no payment method. No money moved.
 - Likely cause, NOT confirmed: location. Stripe's docs say the embedded onramp is available only in the EU and US (excluding Hawaii); Bobby's connection appears to be in Argentina and his phone showed a VPN icon. Stripe gives no reason on its error screen.
 - [ ] Retry from a US connection (VPN off or set to US), or have a US-based approved wallet (Tim) try. If it still fails in the US, reproduce in a browser to read Stripe's error.
+
+## Tap-to-open USDC address (Dec 17)
+- [x] Top up now starts with Get USDC address. Details mount only after a tap; closing Top up or changing wallets resets the choice. Existing verification, cache and Stripe pilot checks are untouched.
+- [x] Browser regression at 390×844 and 1280×1800: no address request before tap; Stripe fully in view with controlled allowed-history response; tap shows controlled verified details; reopening is collapsed; cached details still wait for tap. No Stripe purchase started.
+- [x] All 442 tests across 53 files pass; build OK. Browser regression retained under scripts/browser-checks.
+- [ ] Independent review and publication. No server/schema/payment changes.

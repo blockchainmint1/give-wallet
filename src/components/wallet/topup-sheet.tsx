@@ -182,7 +182,7 @@ export function TopUpSheet({
 
           {step === "intro" && (
             <div className="space-y-4">
-              {side === "buy" && open && <UsdcDepositPanel address={address} />}
+              {side === "buy" && open && <UsdcDepositPanel key={address} address={address} />}
               {side === "buy" && open && <StripeOnrampPanel address={address} />}
               {side !== "buy" && (
                 <ul className="space-y-2 text-sm text-muted-foreground">

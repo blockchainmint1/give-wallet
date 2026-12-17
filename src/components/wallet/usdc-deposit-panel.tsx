@@ -15,6 +15,22 @@ import { acceptDeposit, feeLabel, keepDeposit, keptDeposit, networksLabel, USDC_
 /** The wallet's own USDC landing address: this wallet approves its own receiving
  *  address on this device, TSD Bridge creates the address, nothing can be spent. */
 export function UsdcDepositPanel({ address }: { address: string | null }) {
+  const [requested, setRequested] = useState(false);
+
+  if (!requested) return (
+    <Button
+      variant="outline"
+      className="min-h-12 w-full rounded-full"
+      onClick={() => setRequested(true)}
+    >
+      Get USDC address
+    </Button>
+  );
+
+  return <UsdcDepositDetails address={address} />;
+}
+
+function UsdcDepositDetails({ address }: { address: string | null }) {
   const wallet = useWallet();
   const nonceFn = useServerFn(usdcDepositNonce);
   const registerFn = useServerFn(usdcDepositAddress);
