@@ -403,3 +403,13 @@
 - [ ] Not verified: whether Stripe's dashboard needs `pay.give.nectar-pay.com` registered (form loaded without it; the test used a session created earlier).
 - [ ] Watch: first real Honest Money backup sign-in and Bridge terms return under the new opener policy.
 - Still held: webhook secret + one signed event proven; iOS home-screen pop-up behaviour; activation commit reviewed alone; one small purchase with Bobby's separate approval.
+
+## Stripe webhook credential saved (Dec 17, 00:07 UTC)
+
+- [x] Bobby saved `STRIPE_WEBHOOK_SECRET`; secret listing confirms 23 saved names. No value displayed or logged.
+- [x] Found and fixed a name mismatch: reviewed code expected only `STRIPE_ONRAMP_WEBHOOK_SECRET`. Preview commit `c86a0de0f230033d1f7b9471554cceda234f6b45` adds one shared reader accepting either name in both activation and webhook verification; original name remains supported. Three files, no schema/dependency/UI/activation changes.
+- [x] 439 tests across 53 files pass; targeted 39 Stripe tests pass; preview build OK.
+- [x] Real-credential, builder-signed non-payment checks: preview fresh valid notice 200, altered body 401, expired timestamp 401; live valid notice before alias publish 401; live unsigned notice 401. Non-target event type meant no session/payment record was written.
+- [ ] **Not yet proven:** a genuine Stripe-sent signed delivery accepted live. Builder-signed credential checks do not satisfy that condition. Alias commit awaits independent review and hidden publish; Stripe remains off.
+- [ ] Still held: genuine live webhook proof, iOS home-screen pop-up check, one-line activation reviewed alone, and one small purchase with Bobby's separate approval. No new session, purchase or money movement this turn.
+- [x] Auditor handoff `nectargive-stripe-webhook-credential-audit-dec17.md` and feature guide v35 prepared.
