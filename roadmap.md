@@ -442,3 +442,4 @@
 - Waiting on Bobby: early-access first (auditor's and builder's recommendation) or open to everyone now as a recorded owner decision. Nothing built or published until he answers.
 - Builder note for the early-access build: give Stripe its own list check so the Bridge early-access switch can never open Stripe by accident.
 - Live at time of report: Stripe off, 0 purchases, 0 notices, unsigned notice refused (401).
+- Bobby chose "My wallet first" (Dec 17). Built in `9fc2852db97ee1de571c37223371358e03be470d`: `STRIPE_PILOT_ONLY = true`, list check when a purchase starts and before the button shows. 442 tests pass; an unlisted test wallet sees no Stripe at phone size. Waiting on: auditor's short review, Stripe-sent test notice (Bobby), then publish, Bobby's small purchase, Chad's iPhone check, then `STRIPE_PILOT_ONLY = false` reviewed alone.
