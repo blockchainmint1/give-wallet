@@ -181,7 +181,7 @@ export function StripeOnrampPanel({ address }: { address: string | null }) {
       <section className="space-y-3 rounded-2xl border-2 border-primary/50 bg-card p-4" aria-labelledby="stripe-active-title">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 id="stripe-active-title" className="font-display text-2xl uppercase">Buy USDC with Stripe</h2>
+            <h2 id="stripe-active-title" className="font-display text-2xl uppercase">Get TSD with Stripe</h2>
             <p className="text-sm text-muted-foreground">Locked to your verified USDC address on {stripeNetworkLabel(active.network)}.</p>
           </div>
           {!active.livemode && <span className="shrink-0 rounded-full border border-primary/40 px-2 py-1 font-mono text-[10px] uppercase text-primary">Test mode</span>}
@@ -219,11 +219,11 @@ export function StripeOnrampPanel({ address }: { address: string | null }) {
   const recent = history.data?.sessions ?? [];
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4" aria-labelledby="stripe-start-title">
-      <h2 id="stripe-start-title" className="font-display text-2xl uppercase">Buy USDC with Stripe</h2>
-      <p className="text-sm text-muted-foreground">Pay by card in supported regions. Your USDC goes only to this wallet's verified address. TSD conversion happens separately.</p>
+      <h2 id="stripe-start-title" className="font-display text-2xl uppercase">Get TSD with Stripe</h2>
+      <p className="text-sm text-muted-foreground">Pay by card in supported regions. Stripe's form shows USDC: it goes only to this wallet's verified address, and TSD Bridge delivers it here as TSD.</p>
       <Button className="min-h-12 w-full rounded-full" disabled={create.isPending} onClick={start}>
         {create.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CreditCard className="mr-2 h-4 w-4" />}
-        {create.isPending ? "Starting Stripe…" : "Buy USDC with Stripe"}
+        {create.isPending ? "Starting Stripe…" : "Get TSD with Stripe"}
       </Button>
       <p className="text-xs text-muted-foreground">Stripe handles identity checks and card details. NectarGIVE never receives your card or bank credentials.</p>
       {note && <p role="alert" className="rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">{note}</p>}

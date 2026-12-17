@@ -53,7 +53,7 @@ async def main():
     dialog=page.get_by_role('dialog')
     opener=dialog.get_by_role('button',name='Buy TSD from a person',exact=True)
     await expect(opener).to_be_visible()
-    await expect(dialog.get_by_role('button',name='Buy USDC with Stripe',exact=True)).to_be_in_viewport(ratio=1)
+    await expect(dialog.get_by_role('button',name='Get TSD with Stripe',exact=True)).to_be_in_viewport(ratio=1)
     await expect(opener).to_be_in_viewport(ratio=1)
     await expect(page.get_by_test_id('seeds-receive-address')).to_have_count(0)
     await expect(dialog.get_by_role('link',name='Buy on Seeds')).to_have_count(0)

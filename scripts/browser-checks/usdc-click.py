@@ -54,8 +54,8 @@ async def main():
     await expect(dialog.get_by_role('button',name='Get USDC address',exact=True)).to_be_visible()
     await expect(dialog.get_by_role('button',name='Step-by-step guides',exact=True)).to_be_visible()
     await expect(page.get_by_test_id('usdc-deposit-address')).to_have_count(0)
-    await expect(dialog.get_by_role('button',name='Buy USDC with Stripe',exact=True)).to_be_visible()
-    await expect(dialog.get_by_role('button',name='Buy USDC with Stripe',exact=True)).to_be_in_viewport(ratio=1)
+    await expect(dialog.get_by_role('button',name='Get TSD with Stripe',exact=True)).to_be_visible()
+    await expect(dialog.get_by_role('button',name='Get TSD with Stripe',exact=True)).to_be_in_viewport(ratio=1)
     assert usdc==[],usdc
     await page.screenshot(path=str(OUT/f'{width}_collapsed.png'))
     print(f'{width}: collapsed, no USDC calls')
