@@ -480,3 +480,8 @@
   - Waiting on Bobby: whether to build it into Top up now.
   - Bobby's answer (Dec 17 02:45 UTC): "Yes, build it now". Built in preview only: commit 719eb1ed034740a3edaa147fd6cd648499d49ac5. Top up gains a collapsed "Buy TSD from a person" button; tapping it lists live Seeds TSD sellers and each Buy link carries the unlocked wallet's own TSD address and app key np-give. 449 tests across 55 files pass; phone and desktop check passes against the live Seeds list (scripts/browser-checks/seeds-sellers.py).
   - Open: auditor review before publishing; one real purchase delivered to a NectarGIVE wallet; "TSD on the way" note not built; privacy page does not yet mention sharing the address with Seeds on tap; guide v39.
+
+## Stripe wording and Tim's first attempt (Dec 17 2026 02:52 UTC)
+- Bobby asked for "Get TSD with Stripe" since TSD is what lands in the wallet. Wording-only commit 1ef9d01b3d5b77ba5f33ce74e44af6ff3261afe4 (preview, not published): title and button renamed; description now says Stripe's form shows USDC, sent to the wallet's verified address, and TSD Bridge delivers it as TSD. No logic change. 449 tests across 55 files pass; both Top up browser checks pass.
+- Tim's screenshot (8:33, pay.give window): signed in with Link, reached "Add a payment method" for "Buy 100 USDC", then "Your card was declined ... you have not been charged". So the form works from his location up to payment; no purchase completed. Cause of the decline is not known (Bobby: US banks often block credit cards for crypto).
+- Still unproven: any completed Stripe purchase, and USDC from Stripe arriving as TSD. ACH through this Stripe window is unconfirmed.
