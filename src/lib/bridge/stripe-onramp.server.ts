@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { z } from "zod";
-import { STRIPE_ONRAMP_VISIBLE } from "./bridge-presentation";
+import { STRIPE_ONRAMP_VISIBLE, STRIPE_PILOT_ONLY } from "./bridge-presentation";
 import {
   STRIPE_API_VERSION,
   StripeSessionSchema,
@@ -40,6 +40,15 @@ export function readStripeWebhookSecret(): string {
 export function readActiveStripeConfig(): StripeConfig | null {
   const config = readStripeConfig();
   return stripeActivationAllowed(STRIPE_ONRAMP_VISIBLE, config, readStripeWebhookSecret()) ? config : null;
+}
+
+type PilotLookup = Awaited<ReturnType<typeof import("./bridge.server").openEnvelope>>;
+/** Stripe's own approved-wallet check. It reads the list directly, so the Bridge and
+ *  USDC switches cannot open Stripe, and a failed lookup refuses. */
+export async function stripeOnrampAllowed(sb: PilotLookup, owner: string, pilotOnly: boolean = STRIPE_PILOT_ONLY): Promise<boolean> {
+  if (!pilotOnly) return true;
+  const { data, error } = await sb.from("bridge_pilot_wallets").select("owner_address").eq("owner_address", owner).maybeSingle();
+  return !error && Boolean(data);
 }
 
 export const STRIPE_WEBHOOK_BODY_LIMIT = 256 * 1024;

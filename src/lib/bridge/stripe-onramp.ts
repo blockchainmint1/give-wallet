@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { DepositRail } from "./usdc-deposit";
 
 export const STRIPE_API_VERSION = "2026-11-18.endive";
+export const STRIPE_PILOT_MESSAGE = "Stripe top up is open to approved wallets only for now. Use your USDC address above.";
 export const STRIPE_UNAVAILABLE = "Stripe top up is temporarily unavailable. Use your USDC address above for now.";
 
 export const STRIPE_NETWORKS = ["base", "ethereum"] as const;

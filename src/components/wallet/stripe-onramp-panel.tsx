@@ -60,7 +60,7 @@ export function StripeOnrampPanel({ address }: { address: string | null }) {
   const history = useQuery({
     queryKey: ["stripe-onramp-history", address],
     queryFn: async () => {
-      if (!wallet.mnemonic) return { sessions: [] };
+      if (!wallet.mnemonic) return { allowed: false, sessions: [] };
       return historyFn({ data: stripeEnvelope(wallet.mnemonic, "stripe-onramp-history", {}) });
     },
     enabled: usable && config.data?.enabled === true,
@@ -114,7 +114,8 @@ export function StripeOnrampPanel({ address }: { address: string | null }) {
     return () => window.removeEventListener("message", receive);
   }, [postSession]);
 
-  if (!usable || config.data?.enabled !== true) return null;
+  // Shown only once the signed history reply says this wallet is approved.
+  if (!usable || config.data?.enabled !== true || history.data?.allowed !== true) return null;
 
   function openStripeWindow(parentOrigin: string, stripeOrigin: string) {
     const url = stripeWindowUrl(parentOrigin);

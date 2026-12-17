@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { parseStripeDisplayStatus, preferredStripeNetwork, STRIPE_UNAVAILABLE, type StripeOnrampHistoryItem } from "./stripe-onramp";
+import { parseStripeDisplayStatus, preferredStripeNetwork, STRIPE_PILOT_MESSAGE, STRIPE_UNAVAILABLE, type StripeOnrampHistoryItem } from "./stripe-onramp";
 import { stripeOriginForWallet } from "./stripe-onramp-origin";
 
 const Addr = z.string().regex(/^T[1-9A-HJ-NP-Za-km-z]{25,40}$/);
@@ -28,13 +28,14 @@ export const stripeOnrampConfig = createServerFn({ method: "GET" })
 export const createStripeOnrampSession = createServerFn({ method: "POST" })
   .inputValidator((d) => Envelope.parse(d))
   .handler(async ({ data }) => {
-    const { readActiveStripeConfig, createStripeSession, StripeRequestError } = await import("./stripe-onramp.server");
+    const { readActiveStripeConfig, createStripeSession, StripeRequestError, stripeOnrampAllowed } = await import("./stripe-onramp.server");
     const config = readActiveStripeConfig();
     const stripeOrigin = stripeOriginForWallet(new URL(getRequest().url).origin);
     if (!config || !stripeOrigin) return { ok: false as const, reason: STRIPE_UNAVAILABLE };
 
     const { openEnvelope } = await import("./bridge.server");
     const sb = await openEnvelope(data, "stripe-onramp-create");
+    if (!(await stripeOnrampAllowed(sb, data.owner))) return { ok: false as const, reason: STRIPE_PILOT_MESSAGE };
     const { readUsdcState } = await import("./usdc-record.server");
     const state = await readUsdcState(sb, data.owner);
     if (state.kind === "none") return { ok: false as const, reason: "Set up your USDC address above first, then come back to Stripe." };
@@ -100,16 +101,19 @@ export const createStripeOnrampSession = createServerFn({ method: "POST" })
 /** Owner-only recent status history; client secrets and receiving addresses stay out. */
 export const stripeOnrampHistory = createServerFn({ method: "POST" })
   .inputValidator((d) => Envelope.parse(d))
-  .handler(async ({ data }): Promise<{ sessions: StripeOnrampHistoryItem[] }> => {
+  .handler(async ({ data }): Promise<{ allowed: boolean; sessions: StripeOnrampHistoryItem[] }> => {
     const { openEnvelope } = await import("./bridge.server");
     const sb = await openEnvelope(data, "stripe-onramp-history");
+    const { stripeOnrampAllowed } = await import("./stripe-onramp.server");
+    if (!(await stripeOnrampAllowed(sb, data.owner))) return { allowed: false, sessions: [] };
     const { data: rows, error } = await sb.from("stripe_onramp_sessions")
       .select("reference,session_id,status,livemode,source_amount,source_currency,destination_amount,destination_currency,destination_network,transaction_id,created_at")
       .eq("owner_address", data.owner)
       .order("created_at", { ascending: false })
       .limit(5);
-    if (error) return { sessions: [] };
+    if (error) return { allowed: true, sessions: [] };
     return {
+      allowed: true,
       sessions: (rows ?? []).map((row) => ({
         reference: row.reference,
         sessionId: row.session_id,

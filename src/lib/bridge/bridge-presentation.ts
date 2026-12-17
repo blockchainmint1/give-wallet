@@ -36,3 +36,6 @@ export const BANK_TOPUP_VISIBLE: boolean = false;
 /** Stripe's purchase entry is switched on by this one reviewed line. Server session
  *  creation still requires matching live credentials and a webhook signing secret. */
 export const STRIPE_ONRAMP_VISIBLE: boolean = true;
+/** While true, only wallets on the approved list see or start a Stripe purchase.
+ *  Turning it off opens Stripe to every wallet and is its own reviewed commit. */
+export const STRIPE_PILOT_ONLY: boolean = true;

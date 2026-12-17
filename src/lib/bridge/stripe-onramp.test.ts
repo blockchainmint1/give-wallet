@@ -12,6 +12,7 @@ import {
   StripeBodyTooLargeError,
   parseStripeWebhookEvent,
   readActiveStripeConfig,
+  stripeOnrampAllowed,
   readStripeConfig,
   readStripeWebhookBody,
   readStripeWebhookSecret,
@@ -204,5 +205,40 @@ describe("Stripe webhook verification", () => {
       data: { object: session() },
     }));
     expect(event.data.object.transaction_details.wallet_addresses?.["base"]).toBe(ADDRESS);
+  });
+});
+
+describe("Stripe approved-wallet rollout", () => {
+  const list = (row: unknown, error: unknown = null) => {
+    const seen: string[] = [];
+    const sb = {
+      from: (table: string) => ({
+        select: () => ({
+          eq: (_column: string, value: string) => {
+            seen.push(`${table}:${value}`);
+            return { maybeSingle: async () => ({ data: row, error }) };
+          },
+        }),
+      }),
+    } as unknown as Parameters<typeof stripeOnrampAllowed>[0];
+    return { sb, seen };
+  };
+
+  it("lets a listed wallet start Stripe and refuses an unlisted one", async () => {
+    const listed = list({ owner_address: "Tlisted" });
+    expect(await stripeOnrampAllowed(listed.sb, "Tlisted", true)).toBe(true);
+    expect(listed.seen).toEqual(["bridge_pilot_wallets:Tlisted"]);
+    expect(await stripeOnrampAllowed(list(null).sb, "Tother", true)).toBe(false);
+  });
+
+  it("refuses when the list cannot be read", async () => {
+    expect(await stripeOnrampAllowed(list({ owner_address: "Tlisted" }, { message: "down" }).sb, "Tlisted", true)).toBe(false);
+  });
+
+  it("is limited to approved wallets by default, and opens to all only when the switch is off", async () => {
+    expect(await stripeOnrampAllowed(list(null).sb, "Tother")).toBe(false);
+    const open = list(null);
+    expect(await stripeOnrampAllowed(open.sb, "Tother", false)).toBe(true);
+    expect(open.seen).toEqual([]);
   });
 });
