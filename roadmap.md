@@ -467,6 +467,14 @@
 - [ ] Independent review and publication. No server/schema/payment changes.
 
 ## Queued: P2P TSD sales API with SEEDS and Cannabis Coins (Bobby, Dec 17 2026 02:40 UTC)
-- Starts only after Stripe is done, working and approved (first real purchase proven end-to-end and cleared by the auditor).
+- Started Dec 17 2026 02:42 UTC: Bobby parked Stripe ("done for now, waiting on Tim's feedback") and released this task. Stripe real-purchase proof stays open.
 - Then: read the SEEDS (0ce4bcf5-5883-4de0-96d3-b161585d1bf4) and Cannabis Coins (1bbff9b0-9fcd-4b46-8211-734c1738bc17) projects and their chat history, and work out the API for integrating peer-to-peer TSD crypto sales.
 - Nothing built or decided yet. Any design goes to Bobby and the auditor before code.
+- Findings (Dec 17 2026, SEEDS read at 5a89a623, Cannabis Coins at 186cbc13; live SEEDS checked 02:45 UTC):
+  - SEEDS publishes a read-only, no-key seller list: GET https://seeds.honest.money/api/public/v1/p2p/offers (filters asset, side, method, amount, online, limit, minScore, maxFeePct, newBuyers and more; 60 requests/minute per connection; cached 60s; max 200 rows) and GET .../api/public/v1/p2p/info (coins, methods, link format). Older address /api/public/p2p/offers answers from the same code; Cannabis Coins still reads that one.
+  - Buy link: https://seeds.honest.money/p2p?asset=TSD&offer=<ad id>&to=<buyer's TSD address>&app=<short app key>. Only TSD sell ads may deliver outside SEEDS. SEEDS shows the address in full, the buyer must confirm it, and the server re-checks at trade open. `app` is an unverified note (2-20 lowercase letters, digits, hyphens); our `np-give` fits.
+  - No trade, escrow or status API exists for outside apps: the trade, dollar payment, chat, disputes and release all happen on SEEDS, which needs a SEEDS sign-in. No webhook back to the wallet; arrival is seen on-chain.
+  - Cannabis Coins pattern to mirror: one server-side read with no wallet data, every row validated, links only on the fixed SEEDS origin, address added in the browser on tap only while unlocked and shown before the tap, redirect mode "manual" (published runtime refuses "error"), plain link fallback, and a "TSD on the way" notice for unconfirmed arrivals.
+  - Live now: 2 TSD sellers (Cory 2.8% fee, $20-$1,770; StephanieBartsch 2.5%, $20-$100).
+  - Not verified: a full purchase from a partner wallet delivered to that wallet's address. NectarGIVE has none of this yet (no seller list, no buy link).
+  - Waiting on Bobby: whether to build it into Top up now.
