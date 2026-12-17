@@ -413,3 +413,13 @@
 - [ ] **Not yet proven:** a genuine Stripe-sent signed delivery accepted live. Builder-signed credential checks do not satisfy that condition. Alias commit awaits independent review and hidden publish; Stripe remains off.
 - [ ] Still held: genuine live webhook proof, iOS home-screen pop-up check, one-line activation reviewed alone, and one small purchase with Bobby's separate approval. No new session, purchase or money movement this turn.
 - [x] Auditor handoff `nectargive-stripe-webhook-credential-audit-dec17.md` and feature guide v35 prepared.
+
+## Audit report 31 execution (Dec 17, 00:59 UTC)
+
+- [x] Report 31 cleared `c86a0de` (webhook credential alias) to publish with `STRIPE_ONRAMP_VISIBLE = false`; no required changes. Advisories: keep only one webhook-secret name saved; rename the generic name if a second Stripe endpoint is ever added.
+- [x] Published at ~00:59 UTC from `703074f` (code `c86a0de`). Before publish: 439 tests across 53 files pass; security scan shows three warn-level public-read notes (pop_markets, market_news, games), nothing critical.
+- [x] Live checks, 01:00 UTC on `wallet.give.nectar-pay.com`: commit marker `703074f`; 0 Stripe mentions in the page; unsigned notice 401; builder-signed valid notice (non-target type, writes nothing) 200; altered body 401; 301-second-old 401. These are builder-signed, NOT Stripe-sent.
+- [ ] Gate 1 — genuine Stripe-sent delivery accepted live. Needs Bobby: confirm the Stripe endpoint URL is `https://wallet.give.nectar-pay.com/api/public/stripe-onramp-webhook` listening for `crypto.onramp_session.updated`; proof comes from Stripe's delivery log (dashboard test delivery proves signature only; the recording path is proven by the first real session event).
+- [ ] Gate 2 — iPhone home-screen pop-up check (Chad, with iOS version).
+- [ ] Gate 3 — one-line activation commit prepared and reviewed alone.
+- [ ] Gate 4 — one small real purchase with Bobby's separate approval, then public-chain delivery and TSD conversion evidence.
