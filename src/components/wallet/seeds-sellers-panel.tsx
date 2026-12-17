@@ -36,10 +36,12 @@ function SeedsSellers({ address }: { address: string | null }) {
     refetchOnWindowFocus: false,
   });
 
+  // When the list can't be read, say nothing about it: the button to Seeds becomes the main action.
+  const listed = offers.data?.status === "ok" && offers.data.offers.length > 0;
   const openSeeds = receiveAddress && (
-    <Button asChild variant="secondary" className="min-h-12 w-full rounded-full">
+    <Button asChild variant={listed || offers.isPending ? "secondary" : "default"} className="min-h-12 w-full rounded-full">
       <a href={seedsBuyUrl({ receiveAddress })} target="_blank" rel="noopener noreferrer">
-        Open the Seeds marketplace <ExternalLink className="h-4 w-4" />
+        {listed ? "Open the Seeds marketplace" : "See TSD sellers on Seeds"} <ExternalLink className="h-4 w-4" />
       </a>
     </Button>
   );
@@ -70,11 +72,6 @@ function SeedsSellers({ address }: { address: string | null }) {
       {offers.isPending && (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> Loading sellers…
-        </p>
-      )}
-      {!offers.isPending && (offers.isError || offers.data.status === "unavailable") && (
-        <p className="rounded-xl border border-white/12 bg-white/5 p-3 text-sm">
-          The live seller list can&rsquo;t be shown here right now. You can still see who is selling TSD on Seeds.
         </p>
       )}
       {offers.data?.status === "ok" && offers.data.offers.length === 0 && (

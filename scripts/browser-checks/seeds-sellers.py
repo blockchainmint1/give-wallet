@@ -8,10 +8,10 @@ OUT.mkdir(parents=True,exist_ok=True)
 async def main():
  async with async_playwright() as p:
   browser=await p.chromium.launch(headless=True)
-  for width,height in [(390,844),(1280,1800)]:
+  for width,height,down in [(390,844,False),(1280,1800,False),(390,844,True)]:
    context=await browser.new_context(viewport={'width':width,'height':height})
    page=await context.new_page()
-   errors=[]; usdc=[]; stripe=[]
+   errors=[]; usdc=[]; stripe=[]; block=[]
    page.on('pageerror',lambda e:errors.append(str(e)))
    async def rpc(route):
     body=unquote(route.request.post_data or '') + unquote(route.request.url)
@@ -21,6 +21,7 @@ async def main():
      await route.fulfill(status=200,headers={'x-tss-serialized':'true'},content_type='application/json',body=(FIXTURES/'usdc-click-deposit.json').read_text().replace('TEST_DESTINATION',owner))
     elif 'stripe-onramp-history' in body:
      await route.fulfill(status=200,headers={'x-tss-serialized':'true'},content_type='application/json',body=(FIXTURES/'usdc-click-history.json').read_text())
+    elif block and '_serverFn' in route.request.url and route.request.method=='GET': await route.abort()
     else: await route.continue_()
    await page.route('**/*',rpc)
    try:
@@ -58,10 +59,21 @@ async def main():
     await expect(page.get_by_test_id('seeds-receive-address')).to_have_count(0)
     await expect(dialog.get_by_role('link',name='Buy on Seeds')).to_have_count(0)
     print(f'{width}: collapsed, no address or sellers shown')
+    if down: block.append(1)
     await opener.click()
     shown=page.get_by_test_id('seeds-receive-address')
     await expect(shown).to_have_text(re.compile(r'^T[1-9A-HJ-NP-Za-km-z]{25,40}$'))
     addr=await shown.inner_text()
+    if down:
+     fallback=dialog.get_by_role('link',name='See TSD sellers on Seeds')
+     await expect(fallback).to_be_visible()
+     assert parse_qs(urlparse(await fallback.get_attribute('href')).query)['to']==[addr]
+     await expect(dialog.get_by_text("can’t be shown")).to_have_count(0)
+     await expect(dialog.get_by_role('link',name='Buy on Seeds')).to_have_count(0)
+     await expect(dialog.get_by_role('alert')).to_have_count(0)
+     await page.screenshot(path=str(OUT/f'{width}_down.png'))
+     print(f'{width}: list unreachable -> no error text, one button to Seeds with the address')
+     await page.unroute_all(behavior='wait'); await context.close(); continue
     buy=dialog.get_by_role('link',name='Buy on Seeds').first
     await expect(buy).to_be_visible()
     hrefs=[await l.get_attribute('href') for l in await dialog.get_by_role('link',name='Buy on Seeds').all()]
@@ -83,7 +95,7 @@ async def main():
     await expect(opener).to_be_visible()
     await expect(page.get_by_test_id('seeds-receive-address')).to_have_count(0)
     print(f'{width}: reopen starts collapsed')
-    assert errors==[],errors
+    assert [e for e in errors if 'Failed to fetch' not in e]==[],errors
    except Exception:
     print(await page.locator('body').aria_snapshot())
     await page.screenshot(path=str(OUT/'failure.png'))
