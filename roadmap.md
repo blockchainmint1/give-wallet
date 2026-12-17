@@ -487,3 +487,9 @@
 - Still unproven: any completed Stripe purchase, and USDC from Stripe arriving as TSD. ACH through this Stripe window is unconfirmed.
 - Bobby (Dec 17 03:02 UTC): the seller list showed "can't be shown here right now" in his preview; he asked to drop that message and just send people to Seeds. Measured Seeds answering in 3-4 s against our 6 s limit. Change: no error text when the list is unavailable (the Seeds button becomes the main action), and the read limit raised to 12 s.
   - Built in preview: commit ed8dc56302d6da569cc4db466c25990fd8aa2f17. Cause of Bobby's failed load not confirmed (no server log line; a refused reply was not logged before this commit, now it is). 449 tests pass; browser check covers list loaded and list unreachable.
+
+## Audit report 34 (Dec 17 2026)
+- Cleared: 719eb1e (Seeds) with a two-line follow-up, 1734430 (USDC collapse, retroactively), 1ef9d01 (Stripe wording). Open-to-every-wallet accepted.
+- Follow-up built: 1c11496f46e57e4f35305d273d5f2bde8171cca2 (USD-only ads, privacy sentence). Also awaiting review: ed8dc56 (no error text when the list is unreachable, 12 s limit, status log), which report 34 did not see.
+- Publish set once the follow-up is cleared and Bobby says go: 719eb1e + ed8dc56 + 1c11496f46e57e4f35305d273d5f2bde8171cca2 + 1ef9d01. Then one small Seeds purchase into a NectarGIVE wallet, watched.
+- Stripe path unchanged: US retry (debit card), recording and chain evidence, iPhone check, then the pilot constant off.
