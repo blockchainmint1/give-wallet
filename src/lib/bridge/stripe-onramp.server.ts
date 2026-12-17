@@ -33,10 +33,13 @@ export function stripeActivationAllowed(visible: boolean, config: StripeConfig |
   return visible && config !== null && Boolean(webhookSecret.trim());
 }
 
+export function readStripeWebhookSecret(): string {
+  return (process.env["STRIPE_ONRAMP_WEBHOOK_SECRET"] || process.env["STRIPE_WEBHOOK_SECRET"] || "").trim();
+}
+
 export function readActiveStripeConfig(): StripeConfig | null {
   const config = readStripeConfig();
-  const webhookSecret = process.env["STRIPE_ONRAMP_WEBHOOK_SECRET"] ?? "";
-  return stripeActivationAllowed(STRIPE_ONRAMP_VISIBLE, config, webhookSecret) ? config : null;
+  return stripeActivationAllowed(STRIPE_ONRAMP_VISIBLE, config, readStripeWebhookSecret()) ? config : null;
 }
 
 export const STRIPE_WEBHOOK_BODY_LIMIT = 256 * 1024;

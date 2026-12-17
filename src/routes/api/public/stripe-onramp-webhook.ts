@@ -5,7 +5,7 @@ export const Route = createFileRoute("/api/public/stripe-onramp-webhook")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const { readStripeWebhookBody, StripeBodyTooLargeError, verifyStripeWebhookSignature, parseStripeWebhookEvent } = await import("@/lib/bridge/stripe-onramp.server");
+        const { readStripeWebhookBody, StripeBodyTooLargeError, readStripeWebhookSecret, verifyStripeWebhookSignature, parseStripeWebhookEvent } = await import("@/lib/bridge/stripe-onramp.server");
         let raw: string;
         try {
           raw = await readStripeWebhookBody(request);
@@ -13,7 +13,7 @@ export const Route = createFileRoute("/api/public/stripe-onramp-webhook")({
           if (error instanceof StripeBodyTooLargeError) return new Response("Payload too large", { status: 413 });
           return new Response("Could not read payload", { status: 400 });
         }
-        const secret = process.env["STRIPE_ONRAMP_WEBHOOK_SECRET"] ?? "";
+        const secret = readStripeWebhookSecret();
         if (!verifyStripeWebhookSignature(raw, request.headers.get("stripe-signature"), secret)) {
           return new Response("Invalid signature", { status: 401 });
         }

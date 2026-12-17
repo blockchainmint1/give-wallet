@@ -14,6 +14,7 @@ import {
   readActiveStripeConfig,
   readStripeConfig,
   readStripeWebhookBody,
+  readStripeWebhookSecret,
   stripeActivationAllowed,
   verifyStripeWebhookSignature,
 } from "./stripe-onramp.server";
@@ -137,6 +138,12 @@ describe("Stripe key configuration and status wording", () => {
     vi.stubEnv("STRIPE_ONRAMP_WEBHOOK_SECRET", "whsec_example");
     expect(readStripeConfig()).not.toBeNull();
     expect(readActiveStripeConfig()).toBeNull();
+  });
+
+  it("recognizes Bobby's saved STRIPE_WEBHOOK_SECRET name without exposing its value", () => {
+    vi.stubEnv("STRIPE_ONRAMP_WEBHOOK_SECRET", "");
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "  whsec_example  ");
+    expect(readStripeWebhookSecret()).toBe("whsec_example");
   });
 
   it("does not describe USDC delivery as TSD already credited", () => {
