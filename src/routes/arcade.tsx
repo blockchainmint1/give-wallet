@@ -90,7 +90,7 @@ function ArcadePage() {
     return (
       <div className="min-h-dvh bg-background text-foreground">
         <header
-          className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-background/90 px-4 py-3 backdrop-blur-md"
+          className="sticky top-[env(safe-area-inset-top)] z-30 flex items-center gap-3 border-b border-border bg-background/90 px-4 py-3 backdrop-blur-md"
         >
           <Button asChild variant="outline" size="icon" className="relative z-40 h-9 w-9 shrink-0 rounded-full">
             <Link to="/arcade" search={{ game: undefined }} replace aria-label="Back to Arcade">
@@ -111,7 +111,7 @@ function ArcadePage() {
 
   return (
     <div className="min-h-dvh bg-background pb-28 text-foreground">
-      <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-border bg-background/85 px-4 py-3 backdrop-blur-md">
+      <header className="sticky top-[env(safe-area-inset-top)] z-30 flex items-center gap-2 border-b border-border bg-background/85 px-4 py-3 backdrop-blur-md">
         <Link
           to="/leaderboard"
           aria-label="Back to pts"
