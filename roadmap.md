@@ -493,3 +493,8 @@
 - Follow-up built: 1c11496f46e57e4f35305d273d5f2bde8171cca2 (USD-only ads, privacy sentence). Also awaiting review: ed8dc56 (no error text when the list is unreachable, 12 s limit, status log), which report 34 did not see.
 - Publish set once the follow-up is cleared and Bobby says go: 719eb1e + ed8dc56 + 1c11496f46e57e4f35305d273d5f2bde8171cca2 + 1ef9d01. Then one small Seeds purchase into a NectarGIVE wallet, watched.
 - Stripe path unchanged: US retry (debit card), recording and chain evidence, iPhone check, then the pilot constant off.
+
+## Audit report 35 (Dec 17 2026)
+- Cleared: ed8dc56 (no error text when the Seeds list is unreachable, 12 s limit, status-code log).
+- The report was written before it saw 1c11496 (USD-only ads + privacy sentence), which is already built; that commit is the last one awaiting review. Publish set after that: 719eb1e + 1ef9d01 + ed8dc56 + 1c11496.
+- Auditor guidance on later ideas: Seeds sign-in with the wallet only as a signed challenge (phrase and key never leave the wallet); trade-finished notice is low risk; trade inside the wallet needs a design review first; selling TSD from the wallet is a full review and Bobby's decision.
