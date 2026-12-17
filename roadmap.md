@@ -498,3 +498,12 @@
 - Cleared: ed8dc56 (no error text when the Seeds list is unreachable, 12 s limit, status-code log).
 - The report was written before it saw 1c11496 (USD-only ads + privacy sentence), which is already built; that commit is the last one awaiting review. Publish set after that: 719eb1e + 1ef9d01 + ed8dc56 + 1c11496.
 - Auditor guidance on later ideas: Seeds sign-in with the wallet only as a signed challenge (phrase and key never leave the wallet); trade-finished notice is low risk; trade inside the wallet needs a design review first; selling TSD from the wallet is a full review and Bobby's decision.
+
+## Audit report 36 execution (Dec 17 2026)
+- [x] Report 36 cleared `719eb1e`, `1ef9d01`, `ed8dc56` and `1c11496` together; no code changes followed `1c11496`.
+- [x] Published settings confirm `ff1d53ea86912f99a86454811fcda409f3109bb8` at 03:20:35 UTC, with no unpublished changes. Public build-id answers match on the wallet and default addresses.
+- [x] Public-site checks at 390×844 and 1280×1800: Top up shows the new Stripe wording (controlled approved-history reply), two real Seeds sellers load, every Buy link uses the fixed Seeds origin with the fresh wallet's own receiving address and `np-give`, and reopening starts collapsed. No seller link was followed and no Stripe session or purchase started.
+- [x] Controlled unavailable-list run: loading finishes with no error text and **See TSD sellers on Seeds** as the main action. Live privacy page contains the receiving-address disclosure.
+- [x] Fresh security scan at 03:22:19 UTC: only the same three warn-level public-read notes (pop_markets, market_news, games), nothing critical.
+- [ ] Next acceptance: one real Seeds purchase of about $20 into a NectarGIVE wallet, watched landing in Recent activity. No completed purchase or delivery has been verified.
+- Stripe remains limited to the same four approved wallets; completed purchase and Stripe-to-TSD conversion remain unproven. Guide v40 and publication record prepared.
