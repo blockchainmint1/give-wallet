@@ -29,6 +29,7 @@ import {
 import { BridgeTopUpSheet } from "./bridge-topup-sheet";
 import { UsdcDepositPanel } from "./usdc-deposit-panel";
 import { StripeOnrampPanel } from "./stripe-onramp-panel";
+import { SeedsSellersPanel } from "./seeds-sellers-panel";
 import { BANK_TOPUP_VISIBLE } from "@/lib/bridge/bridge-presentation";
 import { getHandoffStatus, getOrderStatuses, startHandoffOrder } from "@/lib/handoff.functions";
 
@@ -184,6 +185,7 @@ export function TopUpSheet({
             <div className="space-y-4">
               {side === "buy" && open && <UsdcDepositPanel key={address} address={address} />}
               {side === "buy" && open && <StripeOnrampPanel address={address} />}
+              {side === "buy" && open && <SeedsSellersPanel key={`seeds-${address}`} address={address} />}
               {side !== "buy" && (
                 <ul className="space-y-2 text-sm text-muted-foreground">
                   <li>• Bridge, our licensed partner, handles identity checks and bank transfers.</li>
