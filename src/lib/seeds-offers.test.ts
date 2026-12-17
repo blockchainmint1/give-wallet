@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_SHOWN_OFFERS, parseSeedsOffers } from "./seeds-offers";
 
 const offer = (over: Record<string, unknown> = {}) => ({
-  id: "0b6f1c7e-1111-4222-8333-444455556666", asset: "TSD", side: "sell", price: 1.01, feePct: 1, minFiat: 20, maxFiat: 500,
+  id: "0b6f1c7e-1111-4222-8333-444455556666", asset: "TSD", side: "sell", currency: "USD", price: 1.01, feePct: 1, minFiat: 20, maxFiat: 500,
   methods: ["Zelle", "Cash in person"],
   seller: { handle: "green_thumb", online: true, trades: 12, score: 91 },
   ...over,
@@ -23,6 +23,8 @@ describe("Seeds TSD offers", () => {
         offer({ seller: { handle: "../evil?x=1", online: true, trades: 1, score: 50 } }),
         offer({ minFiat: 600 }),
         offer({ price: -1 }),
+        offer({ currency: "EUR" }),
+        offer({ currency: undefined }),
         offer({ id: "x&to=evil" }),
         "junk",
       ],

@@ -17,6 +17,8 @@ const offerSchema = z.object({
   id: z.string().regex(OFFER_ID),
   asset: z.literal("TSD"),
   side: z.literal("sell"),
+  // Prices are printed with a dollar sign, so an ad in any other currency is dropped, not shown as dollars.
+  currency: z.literal("USD"),
   price: z.number().positive().max(100),
   feePct: z.number().min(0).max(50),
   minFiat: z.number().min(0).max(10_000_000),

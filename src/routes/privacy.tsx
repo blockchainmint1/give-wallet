@@ -282,6 +282,12 @@ function PrivacyPage() {
               approve trading access — revoking a trading link asks the site to stop
               using it, but does not take the keys back.
             </p>
+            <p>
+              When you tap a Seeds button under &ldquo;Buy TSD from a person&rdquo;, your
+              wallet&rsquo;s TSD receiving address is shared with Seeds so the coins can
+              be delivered to this wallet. It is a public address, never a key, and it
+              is shown to you before you tap.
+            </p>
             <ul className="ml-5 list-disc space-y-2">
               <li>
                 <strong className="text-white">Camera</strong> — used only to scan QR
