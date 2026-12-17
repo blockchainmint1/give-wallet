@@ -450,5 +450,5 @@
 - [x] Gate 1 settled either way: publish on a Stripe-sent test notice answered 200 if Stripe offers one for the live endpoint, otherwise Bobby's own purchase is the first genuine Stripe-sent event. Record to capture then: the live endpoint's response to that event and the row's status change.
 - [x] Before publish: 442 tests across 53 files pass; security scan shows the same three warn-level public-read notes (pop_markets, market_news, games), nothing critical.
 - [x] Publish requested ~01:33 UTC from `3c95bbd` (code `9fc2852`), `STRIPE_ONRAMP_VISIBLE = true`, `STRIPE_PILOT_ONLY = true`.
-- [ ] Owner call open: the approved list holds four wallets (Bobby's `…HvBnc`, two Bobby-approved test wallets, Tim's). All four see the Stripe entry. The list is shared with bank-transfer early access, so removing a row also removes that wallet's bank-transfer access.
+- [x] Owner call (Bobby, Dec 17 01:46 UTC): keep all four. The approved list holds four wallets (Bobby's `…HvBnc`, two Bobby-approved test wallets, Tim's). All four see the Stripe entry. The list is shared with bank-transfer early access, so removing a row also removes that wallet's bank-transfer access.
 - [ ] Next, in order: Bobby's one small purchase with separate approval -> event row, session complete, USDC on chain, TSD conversion -> Chad's iPhone check -> `STRIPE_PILOT_ONLY = false` reviewed alone.
