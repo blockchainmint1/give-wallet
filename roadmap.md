@@ -452,3 +452,10 @@
 - [x] Publish requested ~01:33 UTC from `3c95bbd` (code `9fc2852`), `STRIPE_ONRAMP_VISIBLE = true`, `STRIPE_PILOT_ONLY = true`.
 - [x] Owner call (Bobby, Dec 17 01:46 UTC): keep all four. The approved list holds four wallets (Bobby's `…HvBnc`, two Bobby-approved test wallets, Tim's). All four see the Stripe entry. The list is shared with bank-transfer early access, so removing a row also removes that wallet's bank-transfer access.
 - [ ] Next, in order: Bobby's one small purchase with separate approval -> event row, session complete, USDC on chain, TSD conversion -> Chad's iPhone check -> `STRIPE_PILOT_ONLY = false` reviewed alone.
+
+## First live Stripe attempt (Dec 17, 01:47 UTC)
+
+- Bobby started a purchase from approved wallet `TfxPG4…HgBpx` (not `…HvBnc`). The window opened on `pay.give.nectar-pay.com` and Stripe's form loaded; after he entered his email, Stripe's own form showed "Something went wrong".
+- Our record: 1 session `cos_1UnTnFGbCqiJYknnNLKyAsZ2`, status `initialized`, live mode, USDC on Ethereum locked to `0x694c2fd7…db1d`, 0 events. Stripe's record of the same session: `initialized`, `last_error` null, no customer, no payment method. No money moved.
+- Likely cause, NOT confirmed: location. Stripe's docs say the embedded onramp is available only in the EU and US (excluding Hawaii); Bobby's connection appears to be in Argentina and his phone showed a VPN icon. Stripe gives no reason on its error screen.
+- [ ] Retry from a US connection (VPN off or set to US), or have a US-based approved wallet (Tim) try. If it still fails in the US, reproduce in a browser to read Stripe's error.
