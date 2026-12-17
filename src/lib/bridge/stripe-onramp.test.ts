@@ -130,14 +130,17 @@ describe("Stripe key configuration and status wording", () => {
     expect(stripeActivationAllowed(true, config, "whsec_example")).toBe(true);
   });
 
-  it("keeps the active config off while the reviewed switch is false", () => {
+  it("activates only when the reviewed switch, a key pair and the webhook secret are all present", () => {
     vi.stubEnv("STRIPE_SECRET_KEY", "");
     vi.stubEnv("STRIPE_PUBLISHABLE_KEY", "");
     vi.stubEnv("STRIPE_SECRET", "rk_live_example");
     vi.stubEnv("STRIPE_KEY", "pk_live_example");
-    vi.stubEnv("STRIPE_ONRAMP_WEBHOOK_SECRET", "whsec_example");
+    vi.stubEnv("STRIPE_ONRAMP_WEBHOOK_SECRET", "");
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "");
     expect(readStripeConfig()).not.toBeNull();
     expect(readActiveStripeConfig()).toBeNull();
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_example");
+    expect(readActiveStripeConfig()).not.toBeNull();
   });
 
   it("recognizes Bobby's saved STRIPE_WEBHOOK_SECRET name without exposing its value", () => {
