@@ -5,6 +5,7 @@ import { ArrowRight, CalendarDays, Wallet, HelpCircle } from "lucide-react";
 import { installedWalletLaunch } from "@/lib/installed-app-launch";
 import { Button } from "@/components/ui/button";
 import { BottomNav, BottomNavSpacer } from "@/components/bottom-nav";
+import { SiteFooter } from "@/components/site-footer";
 import { useWallet } from "@/lib/wallet/wallet-context";
 import logo from "@/assets/cryptopop-logo.png";
 import community from "@/assets/nectargive-community.jpg";
@@ -111,6 +112,8 @@ function Home() {
           </div>
         </section>
       </main>
+
+      <SiteFooter />
 
       <BottomNavSpacer />
       <BottomNav />

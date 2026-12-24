@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { SiteFooter } from "@/components/site-footer";
 import logo from "@/assets/cryptopop-logo.png";
 
 export const Route = createFileRoute("/terms")({
@@ -157,7 +158,7 @@ function TermsPage() {
           </p>
         </Section>
       </main>
-
+    <SiteFooter />
     </div>
   );
 }

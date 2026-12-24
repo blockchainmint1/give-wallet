@@ -399,8 +399,10 @@ export function WalletSettings({
                   : `Signed in with ${String(user.app_metadata?.provider ?? "email")}`}
               </p>
             </div>
-            <Button variant="ghost" size="icon" aria-label="Sign out" onClick={() => void signOut()}>
-              <LogOut className="h-4 w-4" />
+            {/* /logout also ends the honest.money session for Honest Money members
+                (honest.money/api "Signing out"), so they are not signed straight back in. */}
+            <Button asChild variant="ghost" size="icon" aria-label="Sign out">
+              <Link to="/logout"><LogOut className="h-4 w-4" /></Link>
             </Button>
           </div>
         ) : (

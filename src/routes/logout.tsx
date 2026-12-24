@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { hmeLogoutUrl, markHmeSignedOut } from "@/lib/hme";
 
 export const Route = createFileRoute("/logout")({
   head: () => ({ meta: [
@@ -19,12 +20,27 @@ function LogoutPage() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      // A member who signed in with Honest Money is still signed in at
+      // honest.money after our own sign-out; honest.money/api asks every site to
+      // end that session too, or the next tap on "Sign in" signs them right back in.
+      let hmeMember = false;
+      try {
+        const { data } = await supabase.auth.getSession();
+        hmeMember = Boolean(data.session?.user.app_metadata?.["hme_member_id"]);
+      } catch {
+        // ignore: a missing session simply means a local sign-out
+      }
       try {
         await supabase.auth.signOut();
       } catch {
         // ignore
       }
       if (cancelled) return;
+      if (hmeMember) {
+        markHmeSignedOut();
+        window.location.replace(hmeLogoutUrl(window.location.origin));
+        return;
+      }
       navigate({ to: "/", replace: true });
     })();
     return () => {

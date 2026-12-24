@@ -23,6 +23,7 @@ import { getAddressRewards, type WalletReward } from "@/lib/wallet-activity.func
 import { nectarReceiptUrl } from "@/lib/nectarpay";
 import { useWallet } from "@/lib/wallet/wallet-context";
 import { BottomNav, BottomNavSpacer } from "@/components/bottom-nav";
+import { SiteFooter } from "@/components/site-footer";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { UnlockScreen } from "@/components/wallet/unlock-screen";
@@ -212,6 +213,7 @@ function PopPage() {
             </Button>
           </Card>
         </main>
+        <SiteFooter />
         <BottomNavSpacer />
         <BottomNav />
       </div>
@@ -502,6 +504,7 @@ function PopPage() {
         </section>
 
       </main>
+      <SiteFooter />
       <BottomNavSpacer />
       <BottomNav />
     </div>

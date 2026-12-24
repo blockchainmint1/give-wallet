@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
+import { SiteFooter } from "@/components/site-footer";
 
 export const Route = createFileRoute("/manifesto")({
   head: () => ({
@@ -81,21 +82,8 @@ function ManifestoPage() {
             </section>
           ))}
         </div>
-
-        <p className="mt-8 font-mono text-xs uppercase tracking-widest text-muted-foreground">
-          Part of the{" "}
-          <a
-            href="https://honest.money"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline underline-offset-2 hover:text-foreground"
-          >
-            honest.money
-          </a>{" "}
-          ecosystem
-        </p>
       </main>
-
+    <SiteFooter />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import logo from "@/assets/cryptopop-logo.png";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { SiteFooter } from "@/components/site-footer";
 
 export const Route = createFileRoute("/help")({
   head: () => ({
@@ -89,13 +90,8 @@ function HelpPage() {
           <TabsContent value="stores"><TopicList items={merchants} /></TabsContent>
           <TabsContent value="team"><TopicList items={team} /></TabsContent>
         </Tabs>
-        <div className="mt-10 flex flex-wrap gap-x-4 gap-y-1 border-t border-border/60 pt-4 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-          <Link to="/terms" className="hover:text-foreground">Terms</Link>
-          <Link to="/privacy" className="hover:text-foreground">Privacy</Link>
-          <Link to="/manifesto" className="hover:text-foreground">Manifesto</Link>
-          <a href="https://honest.money" target="_blank" rel="noopener noreferrer" className="hover:text-foreground">Part of the honest.money ecosystem</a>
-        </div>
       </main>
+    <SiteFooter />
     </div>
   );
 }

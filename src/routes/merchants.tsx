@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Globe, SlidersHorizontal, List, Map as MapIcon, MapPin, Store } from "lucide-react";
 import { BottomNav, BottomNavSpacer } from "@/components/bottom-nav";
+import { SiteFooter } from "@/components/site-footer";
 import { listNectarMerchants } from "@/lib/nectarpay.functions";
 import { geocodeZip } from "@/lib/public-events.functions";
 import type { NectarMerchant } from "@/lib/nectarpay";
@@ -314,6 +315,7 @@ function MerchantsPage() {
           ))
         )}
       </main>
+      <SiteFooter />
       <BottomNavSpacer />
       <BottomNav />
     </div>

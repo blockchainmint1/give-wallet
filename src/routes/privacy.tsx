@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { SiteFooter } from "@/components/site-footer";
 import logo from "@/assets/cryptopop-logo.png";
 import privacyBg from "@/assets/privacy-cinematic-bg.jpg";
 
@@ -126,6 +127,14 @@ function PrivacyPage() {
                 <strong className="text-white">Wallet data</strong> — your TXC
                 wallet address. Private keys are stored encrypted; we do not
                 access them in the clear.
+              </li>
+              <li>
+                <strong className="text-white">Mailing list</strong> — if you
+                type your email into the “Stay in the loop” box and tap
+                Subscribe, we send that address (and nothing else) to
+                honest.money, which runs the Honest Money Ecosystem mailing
+                list. It is never sent without that tap, and every email
+                carries an unsubscribe link.
               </li>
               <li>
                 <strong className="text-white">Location data</strong> — when you
@@ -342,7 +351,7 @@ function PrivacyPage() {
             </p>
           </Section>
         </main>
-
+        <SiteFooter className="relative z-10 border-white/10 bg-transparent" />
       </div>
     </div>
   );

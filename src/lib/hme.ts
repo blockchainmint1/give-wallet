@@ -1,11 +1,43 @@
 /** Browser helpers for Sign in with Honest Money + referral tracking. */
-export function hmeLoginUrl(origin: string) {
-  return `https://honest.money/sso-login?popup=1&return_to=${encodeURIComponent(`${origin}/sso`)}`;
+
+const HME = "https://honest.money";
+/** Set at sign-out so the next sign-in shows the sign-in box instead of
+ *  silently continuing the honest.money session (honest.money/api, "Signing out"). */
+const PROMPT_LOGIN_KEY = "hme:prompt-login";
+
+export function hmeLoginUrl(origin: string, options: { promptLogin?: boolean } = {}) {
+  const url = new URL(`${HME}/sso-login`);
+  url.searchParams.set("popup", "1");
+  if (options.promptLogin) url.searchParams.set("prompt", "login");
+  url.searchParams.set("return_to", `${origin}/sso`);
+  return url.toString();
+}
+
+/** Ends the honest.money session too, then returns the member to this site. */
+export function hmeLogoutUrl(origin: string) {
+  const url = new URL(`${HME}/logout`);
+  url.searchParams.set("return_to", `${origin}/`);
+  return url.toString();
+}
+
+export function markHmeSignedOut() {
+  try { sessionStorage.setItem(PROMPT_LOGIN_KEY, "1"); } catch { /* storage unavailable */ }
+}
+
+/** True once after a sign-out, so the first sign-in afterwards asks for credentials. */
+export function takeHmePromptLogin(): boolean {
+  try {
+    const flagged = sessionStorage.getItem(PROMPT_LOGIN_KEY) === "1";
+    if (flagged) sessionStorage.removeItem(PROMPT_LOGIN_KEY);
+    return flagged;
+  } catch {
+    return false;
+  }
 }
 
 /** Opens the honest.money login popup; falls back to a full-page redirect. */
 export function openHmeLogin() {
-  const url = hmeLoginUrl(window.location.origin);
+  const url = hmeLoginUrl(window.location.origin, { promptLogin: takeHmePromptLogin() });
   const w = window.open(url, "hme-sso", "width=460,height=680");
   if (!w) window.location.href = url;
 }

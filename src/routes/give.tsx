@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, Heart, Search, Star } from "lucide-react";
 import { toast } from "sonner";
 import { BottomNav, BottomNavSpacer } from "@/components/bottom-nav";
+import { SiteFooter } from "@/components/site-footer";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -109,6 +110,7 @@ function GivePage() {
           )}
         </section>
       </main>
+      <SiteFooter />
       <BottomNavSpacer />
       <BottomNav />
     </div>
