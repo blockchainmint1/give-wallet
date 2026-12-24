@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { subscribeToHonestMoney } from "@/lib/hme-subscribe.functions";
-import type { SubscribeResult } from "@/lib/hme-subscribe";
+import { CONNECTION_MESSAGE, subscribeNote } from "@/lib/hme-subscribe-messages";
 
 /**
  * The shared site footer: Honest Money Ecosystem credit, the ecosystem coins
@@ -73,12 +73,6 @@ function Ext({ href, children }: { href: string; children: React.ReactNode }) {
   );
 }
 
-const MESSAGES: Record<Exclude<SubscribeResult, { ok: true }>["reason"], string> = {
-  invalid_email: "That doesn't look like an email address.",
-  too_many_requests: "Too many tries. Please wait a few minutes.",
-  not_configured: "Sign-ups aren't switched on yet. Try honest.money directly.",
-  unavailable: "honest.money didn't answer. Please try again shortly.",
-};
 
 /** Opt-in only: the member types an address and taps Subscribe; nothing is sent otherwise. */
 function MailingListForm() {
@@ -94,14 +88,13 @@ function MailingListForm() {
     setNote(null);
     try {
       const res = await subscribe({ data: { email } });
-      if (res.ok) {
-        setEmail("");
-        setNote({ tone: "ok", text: res.existing ? "You're already on the list. Thank you!" : "You're in. Honest updates, no spam." });
-      } else {
-        setNote({ tone: "error", text: MESSAGES[res.reason] });
-      }
+      if (res.ok) setEmail("");
+      setNote(subscribeNote(res));
     } catch {
-      setNote({ tone: "error", text: MESSAGES.invalid_email });
+      // The call never produced a structured result: the wallet could not be
+      // reached, or the browser-side check failed. The address stays in the
+      // field and the button re-enables so the member can simply try again.
+      setNote({ tone: "error", text: CONNECTION_MESSAGE });
     } finally {
       setBusy(false);
     }
@@ -130,8 +123,9 @@ function MailingListForm() {
         </Button>
       </div>
       <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-        Ecosystem news and what we're building next. Your email goes to honest.money for Honest Money
-        Ecosystem updates only. Unsubscribe any time. See our <Link to="/privacy" className="underline">privacy policy</Link>.
+        Ecosystem news and what we're building next. When you tap Subscribe we send Honest Money your
+        email address, the wallet site you signed up from, and the Honest Money and TEXITcoin newsletter
+        topics. Unsubscribe any time. See our <Link to="/privacy" className="underline">privacy policy</Link>.
       </p>
       {note ? (
         <p role="status" className={`mt-2 text-xs ${note.tone === "ok" ? "text-primary" : "text-destructive"}`}>{note.text}</p>

@@ -129,11 +129,13 @@ function PrivacyPage() {
                 access them in the clear.
               </li>
               <li>
-                <strong className="text-white">Mailing list</strong> — if you
+                <strong className="text-white">Mailing list</strong> — when you
                 type your email into the “Stay in the loop” box and tap
-                Subscribe, we send that address (and nothing else) to
-                honest.money, which runs the Honest Money Ecosystem mailing
-                list. It is never sent without that tap, and every email
+                Subscribe, we send Honest Money (honest.money) your email
+                address, the wallet site you signed up from, and the two
+                newsletter topics this form subscribes you to: Honest Money
+                and TEXITcoin. Nothing is sent without that tap, no wallet
+                address or account details go with it, and every email
                 carries an unsubscribe link.
               </li>
               <li>

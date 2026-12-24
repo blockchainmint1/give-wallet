@@ -1,7 +1,9 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { hmeLogoutUrl, markHmeSignedOut } from "@/lib/hme";
+import { performSignOut } from "@/lib/sign-out";
 
 export const Route = createFileRoute("/logout")({
   head: () => ({ meta: [
@@ -16,43 +18,45 @@ export const Route = createFileRoute("/logout")({
 
 function LogoutPage() {
   const navigate = useNavigate();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    setFailed(false);
     (async () => {
-      // A member who signed in with Honest Money is still signed in at
-      // honest.money after our own sign-out; honest.money/api asks every site to
-      // end that session too, or the next tap on "Sign in" signs them right back in.
-      let hmeMember = false;
-      try {
-        const { data } = await supabase.auth.getSession();
-        hmeMember = Boolean(data.session?.user.app_metadata?.["hme_member_id"]);
-      } catch {
-        // ignore: a missing session simply means a local sign-out
-      }
-      try {
-        await supabase.auth.signOut();
-      } catch {
-        // ignore
-      }
+      // Confirms the local session is really gone before leaving. Honest Money
+      // members are then sent to honest.money/logout too (honest.money/api,
+      // "Signing out"), so the next tap on "Sign in" doesn't sign them straight back in.
+      const outcome = await performSignOut(supabase.auth, window.location.origin);
       if (cancelled) return;
-      if (hmeMember) {
-        markHmeSignedOut();
-        window.location.replace(hmeLogoutUrl(window.location.origin));
-        return;
-      }
+      if (outcome.kind === "failed") { setFailed(true); return; }
+      if (outcome.kind === "honest-money") { window.location.replace(outcome.url); return; }
       navigate({ to: "/", replace: true });
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [navigate]);
+    return () => { cancelled = true; };
+  }, [navigate, attempt]);
+
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background text-foreground">
-      <p className="font-mono text-sm uppercase tracking-widest opacity-70">
-        Signing you out…
-      </p>
+    <div className="flex min-h-screen items-center justify-center bg-background px-6 text-center text-foreground">
+      {failed ? (
+        <div className="max-w-sm">
+          <p className="font-display text-xl">We couldn't finish signing you out.</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Your account is still signed in on this device. Check your connection and try again.
+          </p>
+          <div className="mt-5 flex justify-center gap-2">
+            <Button onClick={retry} className="rounded-full">Try again</Button>
+            <Button asChild variant="outline" className="rounded-full"><Link to="/wallet">Back to wallet</Link></Button>
+          </div>
+        </div>
+      ) : (
+        <p className="flex items-center gap-2 font-mono text-sm uppercase tracking-widest opacity-70">
+          <Loader2 className="h-4 w-4 animate-spin" /> Signing you out…
+        </p>
+      )}
     </div>
   );
 }
