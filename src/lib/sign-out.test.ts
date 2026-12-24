@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { performSignOut, resetSignOutMemory, type SignOutAuth } from "./sign-out";
+import { abandonSignOut, performSignOut, resetSignOutMemory, type SignOutAuth } from "./sign-out";
 import { takeHmePromptLogin } from "./hme";
 
 const ORIGIN = "https://wallet.give.nectar-pay.com";
@@ -156,6 +156,45 @@ describe("sign-out sequence", () => {
     expect((await performSignOut(fake([null, null], async () => ({ error: null })), ORIGIN)).kind).toBe("honest-money");
     // And it is forgotten on completion.
     expect(await performSignOut(fake([emailUser, null], async () => ({ error: null })), ORIGIN)).toEqual({ kind: "home" });
+  });
+
+  it("finding 4: an abandoned member attempt never redirects a different account that signs in later", async () => {
+    stubStorage();
+    // 1. Member attempt: local session clears but the confirmation read errors → unknown; pending survives.
+    expect((await performSignOut(fake([member, null], async () => ({ error: null }), { message: "flaky" }), ORIGIN)).kind).toBe("unknown");
+    expect(store.get("hme:sign-out-pending")).toBe("1");
+    // 2. No retry. An email-only account signs in, then signs out in the same tab.
+    expect(await performSignOut(fake([emailUser, null], async () => ({ error: null })), ORIGIN)).toEqual({ kind: "home" });
+    // 3. Pending state is cleared and no Honest Money prompt was set.
+    expect(store.has("hme:sign-out-pending")).toBe(false);
+    expect(takeHmePromptLogin()).toBe(false);
+  });
+
+  it("finding 4: the same abandoned-attempt sequence with storage blocked on the same page", async () => {
+    vi.stubGlobal("sessionStorage", {
+      getItem: () => { throw new Error("blocked"); },
+      setItem: () => { throw new Error("blocked"); },
+      removeItem: () => { throw new Error("blocked"); },
+    });
+    expect((await performSignOut(fake([member, null], async () => ({ error: null }), { message: "flaky" }), ORIGIN)).kind).toBe("unknown");
+    expect(await performSignOut(fake([emailUser, null], async () => ({ error: null })), ORIGIN)).toEqual({ kind: "home" });
+    // A member retry afterwards starts from nothing remembered: with no session it goes home.
+    expect(await performSignOut(fake([null, null], async () => ({ error: null })), ORIGIN)).toEqual({ kind: "home" });
+  });
+
+  it("finding 4: a later member account also governs over an abandoned email attempt (no false negatives)", async () => {
+    stubStorage();
+    expect((await performSignOut(fake([emailUser, null], async () => ({ error: null }), { message: "flaky" }), ORIGIN)).kind).toBe("unknown");
+    expect((await performSignOut(fake([member, null], async () => ({ error: null })), ORIGIN)).kind).toBe("honest-money");
+  });
+
+  it("leaving the sign-out page via Back to wallet forgets the attempt", async () => {
+    stubStorage();
+    expect((await performSignOut(fake([member, null], async () => ({ error: null }), { message: "flaky" }), ORIGIN)).kind).toBe("unknown");
+    abandonSignOut();
+    expect(store.has("hme:sign-out-pending")).toBe(false);
+    // Nothing remembered: a retry with no session goes home rather than to honest.money.
+    expect(await performSignOut(fake([null, null], async () => ({ error: null })), ORIGIN)).toEqual({ kind: "home" });
   });
 
   it("an email user is never sent to honest.money, even after a retry", async () => {

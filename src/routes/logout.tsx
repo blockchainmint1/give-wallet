@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { performSignOut } from "@/lib/sign-out";
+import { abandonSignOut, performSignOut } from "@/lib/sign-out";
 
 export const Route = createFileRoute("/logout")({
   head: () => ({ meta: [
@@ -53,7 +53,9 @@ function LogoutPage() {
           </p>
           <div className="mt-5 flex justify-center gap-2">
             <Button onClick={retry} className="rounded-full">Try again</Button>
-            <Button asChild variant="outline" className="rounded-full"><Link to="/wallet">Back to wallet</Link></Button>
+            <Button asChild variant="outline" className="rounded-full">
+              <Link to="/wallet" onClick={abandonSignOut}>Back to wallet</Link>
+            </Button>
           </div>
         </div>
       ) : (

@@ -12,7 +12,14 @@ import { clearHmeSignOutPending, hasHmeSignOutPending, hmeLogoutUrl, markHmeSign
 /** In-page memory of the sign-out under way, for retries when storage is unavailable. */
 let pendingMemberInPage = false;
 
-/** Test hook: forget any sign-out remembered in this page. */
+/** Forget the sign-out under way: used when the user leaves the sign-out page
+ *  without retrying, and by tests. */
+export function abandonSignOut() {
+  pendingMemberInPage = false;
+  clearHmeSignOutPending();
+}
+
+/** Test hook: forget any sign-out remembered in this page (storage untouched). */
 export function resetSignOutMemory() {
   pendingMemberInPage = false;
 }
@@ -35,18 +42,25 @@ export type SignOutOutcome =
   | { kind: "unknown"; detail: string };
 
 export async function performSignOut(auth: SignOutAuth, origin: string): Promise<SignOutOutcome> {
-  // Honest Money membership is learned from the session before it is cleared
-  // and remembered only for this sign-out (in-page, and in sessionStorage as a
-  // pending marker), so a retry after an unconfirmed attempt, when the local
-  // session is already gone, still finishes at honest.money/logout. The marker
-  // is retired on completion, so a later email-only account in the same tab is
-  // never sent to honest.money.
-  let hmeMember = pendingMemberInPage || hasHmeSignOutPending();
+  // Who is signing out? A current account always governs: a member goes on
+  // to honest.money, anyone else does not, and any earlier unfinished member
+  // attempt is discarded at that point. Only when there is no current session
+  // to read does the remembered membership apply, as the continuation of an
+  // earlier attempt whose local session is already gone (retry after
+  // "unknown"). It is kept in-page and, as a backup across reloads, in
+  // sessionStorage, and retired when the sign-out completes.
+  let hmeMember: boolean;
   try {
     const { data } = await auth.getSession();
-    if (data.session?.user?.app_metadata?.["hme_member_id"]) hmeMember = true;
+    if (data.session) {
+      hmeMember = Boolean(data.session.user?.app_metadata?.["hme_member_id"]);
+      if (!hmeMember) abandonSignOut();
+    } else {
+      hmeMember = pendingMemberInPage || hasHmeSignOutPending();
+    }
   } catch {
-    // No readable session: a local sign-out can still be attempted below.
+    // Unreadable session: continue an earlier member attempt if there was one.
+    hmeMember = pendingMemberInPage || hasHmeSignOutPending();
   }
   if (hmeMember) {
     pendingMemberInPage = true;
