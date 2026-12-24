@@ -7,7 +7,15 @@
  * Honest Money member to honest.money/logout, would tell them they are signed
  * out while this device still holds a live session.
  */
-import { hasHmeSignOutPending, hmeLogoutUrl, markHmeSignedOut } from "./hme";
+import { clearHmeSignOutPending, hasHmeSignOutPending, hmeLogoutUrl, markHmeSignedOut, markHmeSignOutPending } from "./hme";
+
+/** In-page memory of the sign-out under way, for retries when storage is unavailable. */
+let pendingMemberInPage = false;
+
+/** Test hook: forget any sign-out remembered in this page. */
+export function resetSignOutMemory() {
+  pendingMemberInPage = false;
+}
 
 type SessionUser = { app_metadata?: Record<string, unknown> | null } | null | undefined;
 /** Supabase returns { data, error }; an error with a null session is an unknown state, not an empty one. */
@@ -28,16 +36,22 @@ export type SignOutOutcome =
 
 export async function performSignOut(auth: SignOutAuth, origin: string): Promise<SignOutOutcome> {
   // Honest Money membership is learned from the session before it is cleared
-  // and remembered in sessionStorage, so a retry after an unconfirmed attempt
-  // (local session already gone) still finishes at honest.money/logout.
-  let hmeMember = hasHmeSignOutPending();
+  // and remembered only for this sign-out (in-page, and in sessionStorage as a
+  // pending marker), so a retry after an unconfirmed attempt, when the local
+  // session is already gone, still finishes at honest.money/logout. The marker
+  // is retired on completion, so a later email-only account in the same tab is
+  // never sent to honest.money.
+  let hmeMember = pendingMemberInPage || hasHmeSignOutPending();
   try {
     const { data } = await auth.getSession();
     if (data.session?.user?.app_metadata?.["hme_member_id"]) hmeMember = true;
   } catch {
     // No readable session: a local sign-out can still be attempted below.
   }
-  if (hmeMember) markHmeSignedOut();
+  if (hmeMember) {
+    pendingMemberInPage = true;
+    markHmeSignOutPending();
+  }
 
   let detail = "";
   try {
@@ -58,6 +72,13 @@ export async function performSignOut(auth: SignOutAuth, origin: string): Promise
     return { kind: "unknown", detail: e instanceof Error && e.message ? e.message : detail || "session_read_threw" };
   }
 
-  if (hmeMember) return { kind: "honest-money", url: hmeLogoutUrl(origin) };
+  // Completed: retire the pending marker. For a member, set the independent
+  // prompt-login flag so the next Honest Money sign-in asks for credentials once.
+  pendingMemberInPage = false;
+  clearHmeSignOutPending();
+  if (hmeMember) {
+    markHmeSignedOut();
+    return { kind: "honest-money", url: hmeLogoutUrl(origin) };
+  }
   return { kind: "home" };
 }

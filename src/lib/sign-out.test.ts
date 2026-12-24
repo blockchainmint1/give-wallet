@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { performSignOut, type SignOutAuth } from "./sign-out";
+import { performSignOut, resetSignOutMemory, type SignOutAuth } from "./sign-out";
+import { takeHmePromptLogin } from "./hme";
 
 const ORIGIN = "https://wallet.give.nectar-pay.com";
 const member = { user: { app_metadata: { hme_member_id: "11111111-1111-4111-8111-111111111111" } } };
@@ -21,7 +22,7 @@ function fake(sessions: Array<unknown>, signOut: SignOutAuth["signOut"], readErr
 }
 
 const store = new Map<string, string>();
-afterEach(() => { store.clear(); vi.unstubAllGlobals(); });
+afterEach(() => { store.clear(); resetSignOutMemory(); vi.unstubAllGlobals(); });
 function stubStorage() {
   vi.stubGlobal("sessionStorage", {
     getItem: (k: string) => store.get(k) ?? null,
@@ -47,14 +48,18 @@ describe("sign-out sequence", () => {
       expect(u.searchParams.get("return_to")).toBe(`${ORIGIN}/`);
     }
     expect(store.get("hme:prompt-login")).toBe("1");
+    // Completed, so nothing about this sign-out lingers for the next account.
+    expect(store.has("hme:sign-out-pending")).toBe(false);
   });
 
   it("reports failure when signOut returns an error and the session remains", async () => {
     stubStorage();
     const auth = fake([member, member], async () => ({ error: { message: "network down" } }));
     expect(await performSignOut(auth, ORIGIN)).toEqual({ kind: "failed", detail: "network down" });
-    // Membership is remembered for the retry; the flag also makes the next sign-in ask for credentials.
-    expect(store.get("hme:prompt-login")).toBe("1");
+    // Membership is remembered for the retry, but sign-out has not completed,
+    // so the next-login prompt is not set yet.
+    expect(store.get("hme:sign-out-pending")).toBe("1");
+    expect(store.has("hme:prompt-login")).toBe(false);
   });
 
   it("reports failure when signOut throws and the session remains", async () => {
@@ -113,6 +118,44 @@ describe("sign-out sequence", () => {
     const second = await performSignOut(auth, ORIGIN);
     expect(second.kind).toBe("honest-money");
     if (second.kind === "honest-money") expect(new URL(second.url).pathname).toBe("/logout");
+  });
+
+  it("finding 4: a completed member sign-out never redirects a later email user in the same tab", async () => {
+    stubStorage();
+    // 1. Member signs out and completes.
+    expect((await performSignOut(fake([member, null], async () => ({ error: null })), ORIGIN)).kind).toBe("honest-money");
+    // 2. Someone signs in with email (storage continuous; the next-login prompt was not consumed).
+    // 3. Email user signs out: destination is home, not honest.money.
+    expect(await performSignOut(fake([emailUser, null], async () => ({ error: null })), ORIGIN)).toEqual({ kind: "home" });
+    // The next Honest Money sign-in still asks for credentials exactly once.
+    expect(takeHmePromptLogin()).toBe(true);
+    expect(takeHmePromptLogin()).toBe(false);
+  });
+
+  it("finding 4: an unfinished member sign-out is retired by completion, not carried to the next account", async () => {
+    stubStorage();
+    const flaky = fake([member, null], async () => ({ error: null }), { message: "flaky" });
+    expect((await performSignOut(flaky, ORIGIN)).kind).toBe("unknown");
+    expect(store.get("hme:sign-out-pending")).toBe("1");
+    // Retry completes at honest.money and retires the marker.
+    expect((await performSignOut(fake([null, null], async () => ({ error: null })), ORIGIN)).kind).toBe("honest-money");
+    expect(store.has("hme:sign-out-pending")).toBe(false);
+    // A later email-only sign-out goes home.
+    expect(await performSignOut(fake([emailUser, null], async () => ({ error: null })), ORIGIN)).toEqual({ kind: "home" });
+  });
+
+  it("member retry still reaches honest.money when browser storage is unavailable", async () => {
+    vi.stubGlobal("sessionStorage", {
+      getItem: () => { throw new Error("blocked"); },
+      setItem: () => { throw new Error("blocked"); },
+      removeItem: () => { throw new Error("blocked"); },
+    });
+    const flaky = fake([member, null], async () => ({ error: null }), { message: "flaky" });
+    expect((await performSignOut(flaky, ORIGIN)).kind).toBe("unknown");
+    // Same page, retry: membership is held in page memory.
+    expect((await performSignOut(fake([null, null], async () => ({ error: null })), ORIGIN)).kind).toBe("honest-money");
+    // And it is forgotten on completion.
+    expect(await performSignOut(fake([emailUser, null], async () => ({ error: null })), ORIGIN)).toEqual({ kind: "home" });
   });
 
   it("an email user is never sent to honest.money, even after a retry", async () => {

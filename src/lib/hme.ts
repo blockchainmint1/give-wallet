@@ -24,9 +24,23 @@ export function markHmeSignedOut() {
   try { sessionStorage.setItem(PROMPT_LOGIN_KEY, "1"); } catch { /* storage unavailable */ }
 }
 
-/** Peek without consuming: true while an Honest Money sign-out is in progress or just finished. */
+/** Marks a sign-out that belongs to an Honest Money member while it is in
+ *  progress (including retries). Separate from the prompt-login flag: this one
+ *  is retired the moment the sign-out completes, so it can never describe a
+ *  later account in the same tab. */
+const SIGN_OUT_PENDING_KEY = "hme:sign-out-pending";
+
+export function markHmeSignOutPending() {
+  try { sessionStorage.setItem(SIGN_OUT_PENDING_KEY, "1"); } catch { /* storage unavailable */ }
+}
+
+export function clearHmeSignOutPending() {
+  try { sessionStorage.removeItem(SIGN_OUT_PENDING_KEY); } catch { /* storage unavailable */ }
+}
+
+/** Peek without consuming: true only while an Honest Money member's sign-out is unfinished. */
 export function hasHmeSignOutPending(): boolean {
-  try { return sessionStorage.getItem(PROMPT_LOGIN_KEY) === "1"; } catch { return false; }
+  try { return sessionStorage.getItem(SIGN_OUT_PENDING_KEY) === "1"; } catch { return false; }
 }
 
 /** True once after a sign-out, so the first sign-in afterwards asks for credentials. */
