@@ -8,8 +8,8 @@ describe("mailing-list input", () => {
   it("normalises a plain email", () => {
     expect(subscribeInput.parse({ email: "  Jane@Example.ORG " }).email).toBe("jane@example.org");
   });
-  it("rejects junk", () => {
-    for (const email of ["", "jane", "jane@", "@example.org", "a".repeat(250) + "@x.io", 42, null]) {
+  it("rejects junk, including short addresses the browser's own check accepts", () => {
+    for (const email of ["", "jane", "jane@", "@example.org", "a@b", "a".repeat(250) + "@x.io", 42, null]) {
       expect(subscribeInput.safeParse({ email }).success).toBe(false);
     }
   });

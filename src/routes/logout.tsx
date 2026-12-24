@@ -18,19 +18,19 @@ export const Route = createFileRoute("/logout")({
 
 function LogoutPage() {
   const navigate = useNavigate();
-  const [failed, setFailed] = useState(false);
+  const [problem, setProblem] = useState<"failed" | "unknown" | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    setFailed(false);
+    setProblem(null);
     (async () => {
       // Confirms the local session is really gone before leaving. Honest Money
       // members are then sent to honest.money/logout too (honest.money/api,
       // "Signing out"), so the next tap on "Sign in" doesn't sign them straight back in.
       const outcome = await performSignOut(supabase.auth, window.location.origin);
       if (cancelled) return;
-      if (outcome.kind === "failed") { setFailed(true); return; }
+      if (outcome.kind === "failed" || outcome.kind === "unknown") { setProblem(outcome.kind); return; }
       if (outcome.kind === "honest-money") { window.location.replace(outcome.url); return; }
       navigate({ to: "/", replace: true });
     })();
@@ -41,11 +41,15 @@ function LogoutPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-6 text-center text-foreground">
-      {failed ? (
+      {problem ? (
         <div className="max-w-sm">
-          <p className="font-display text-xl">We couldn't finish signing you out.</p>
+          <p className="font-display text-xl">
+            {problem === "failed" ? "We couldn't finish signing you out." : "We couldn't confirm sign-out."}
+          </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            Your account is still signed in on this device. Check your connection and try again.
+            {problem === "failed"
+              ? "Your account is still signed in on this device. Check your connection and try again."
+              : "This device couldn't check whether your account is still signed in. Check your connection and try again."}
           </p>
           <div className="mt-5 flex justify-center gap-2">
             <Button onClick={retry} className="rounded-full">Try again</Button>

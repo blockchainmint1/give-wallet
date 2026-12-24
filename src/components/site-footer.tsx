@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { subscribeToHonestMoney } from "@/lib/hme-subscribe.functions";
+import { subscribeInput } from "@/lib/hme-subscribe";
 import { CONNECTION_MESSAGE, subscribeNote } from "@/lib/hme-subscribe-messages";
 
 /**
@@ -84,16 +85,24 @@ function MailingListForm() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    // Same schema the server enforces, run here first: a known input problem
+    // (for example "a@b", which the browser's own check lets through) gets
+    // input guidance and never looks like a connection failure.
+    const checked = subscribeInput.safeParse({ email });
+    if (!checked.success) {
+      setNote(subscribeNote({ ok: false, reason: "invalid_email" }));
+      return;
+    }
     setBusy(true);
     setNote(null);
     try {
-      const res = await subscribe({ data: { email } });
+      const res = await subscribe({ data: checked.data });
       if (res.ok) setEmail("");
       setNote(subscribeNote(res));
     } catch {
-      // The call never produced a structured result: the wallet could not be
-      // reached, or the browser-side check failed. The address stays in the
-      // field and the button re-enables so the member can simply try again.
+      // The input already passed the shared schema, so a call with no
+      // structured result means the wallet could not be reached. The address
+      // stays in the field and the button re-enables for another attempt.
       setNote({ tone: "error", text: CONNECTION_MESSAGE });
     } finally {
       setBusy(false);

@@ -6,10 +6,16 @@ const member = { user: { app_metadata: { hme_member_id: "11111111-1111-4111-8111
 const emailUser = { user: { app_metadata: { provider: "email" } } };
 
 /** Fake client: `sessions` is what getSession returns on successive calls. */
-function fake(sessions: Array<unknown>, signOut: SignOutAuth["signOut"]): SignOutAuth {
+function fake(sessions: Array<unknown>, signOut: SignOutAuth["signOut"], readError?: { message: string }): SignOutAuth {
   const queue = [...sessions];
+  let reads = 0;
   return {
-    getSession: async () => ({ data: { session: (queue.length > 1 ? queue.shift() : queue[0]) as never } }),
+    getSession: async () => {
+      reads += 1;
+      const session = (queue.length > 1 ? queue.shift() : queue[0]) as never;
+      // The error, when given, is returned on the confirmation read (the second one).
+      return reads === 2 && readError ? { data: { session }, error: readError } : { data: { session }, error: null };
+    },
     signOut,
   };
 }
@@ -47,7 +53,8 @@ describe("sign-out sequence", () => {
     stubStorage();
     const auth = fake([member, member], async () => ({ error: { message: "network down" } }));
     expect(await performSignOut(auth, ORIGIN)).toEqual({ kind: "failed", detail: "network down" });
-    expect(store.has("hme:prompt-login")).toBe(false);
+    // Membership is remembered for the retry; the flag also makes the next sign-in ask for credentials.
+    expect(store.get("hme:prompt-login")).toBe("1");
   });
 
   it("reports failure when signOut throws and the session remains", async () => {
@@ -66,12 +73,52 @@ describe("sign-out sequence", () => {
     expect(await performSignOut(auth, ORIGIN)).toEqual({ kind: "home" });
   });
 
-  it("never redirects to honest.money when the session cannot be read afterwards", async () => {
+  it("reports unknown, not success, when the read after sign-out throws", async () => {
+    stubStorage();
     let calls = 0;
     const auth: SignOutAuth = {
       getSession: async () => { if (++calls === 1) return { data: { session: member as never } }; throw new Error("storage"); },
       signOut: async () => ({ error: null }),
     };
-    expect((await performSignOut(auth, ORIGIN)).kind).toBe("failed");
+    expect(await performSignOut(auth, ORIGIN)).toEqual({ kind: "unknown", detail: "storage" });
+  });
+
+  it("reports unknown when the read resolves with an error and a null session (Honest Money member)", async () => {
+    stubStorage();
+    const auth = fake([member, null], async () => ({ error: null }), { message: "refresh_token_not_found" });
+    expect(await performSignOut(auth, ORIGIN)).toEqual({ kind: "unknown", detail: "refresh_token_not_found" });
+  });
+
+  it("reports unknown when the read resolves with an error and a null session (email user)", async () => {
+    const auth = fake([emailUser, null], async () => ({ error: null }), { message: "AuthRetryableFetchError" });
+    expect(await performSignOut(auth, ORIGIN)).toEqual({ kind: "unknown", detail: "AuthRetryableFetchError" });
+  });
+
+  it("retry reaches the expected destination once the state can be confirmed", async () => {
+    stubStorage();
+    let reads = 0;
+    const auth: SignOutAuth = {
+      getSession: async () => {
+        reads += 1;
+        // attempt 1: member, then an errored read; attempt 2: no session either time, error-free
+        if (reads === 1) return { data: { session: member as never }, error: null };
+        if (reads === 2) return { data: { session: null }, error: { message: "flaky" } };
+        return { data: { session: null }, error: null };
+      },
+      signOut: async () => ({ error: null }),
+    };
+    expect((await performSignOut(auth, ORIGIN)).kind).toBe("unknown");
+    // Second attempt: the local session is already gone, but membership was
+    // remembered on attempt 1, so the member still finishes at honest.money/logout.
+    const second = await performSignOut(auth, ORIGIN);
+    expect(second.kind).toBe("honest-money");
+    if (second.kind === "honest-money") expect(new URL(second.url).pathname).toBe("/logout");
+  });
+
+  it("an email user is never sent to honest.money, even after a retry", async () => {
+    stubStorage();
+    const auth = fake([emailUser, null], async () => ({ error: null }), { message: "flaky" });
+    expect((await performSignOut(auth, ORIGIN)).kind).toBe("unknown");
+    expect(await performSignOut(fake([null, null], async () => ({ error: null })), ORIGIN)).toEqual({ kind: "home" });
   });
 });

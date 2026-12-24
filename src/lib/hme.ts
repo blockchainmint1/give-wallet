@@ -24,6 +24,11 @@ export function markHmeSignedOut() {
   try { sessionStorage.setItem(PROMPT_LOGIN_KEY, "1"); } catch { /* storage unavailable */ }
 }
 
+/** Peek without consuming: true while an Honest Money sign-out is in progress or just finished. */
+export function hasHmeSignOutPending(): boolean {
+  try { return sessionStorage.getItem(PROMPT_LOGIN_KEY) === "1"; } catch { return false; }
+}
+
 /** True once after a sign-out, so the first sign-in afterwards asks for credentials. */
 export function takeHmePromptLogin(): boolean {
   try {

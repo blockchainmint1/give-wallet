@@ -7,10 +7,11 @@
  * Honest Money member to honest.money/logout, would tell them they are signed
  * out while this device still holds a live session.
  */
-import { hmeLogoutUrl, markHmeSignedOut } from "./hme";
+import { hasHmeSignOutPending, hmeLogoutUrl, markHmeSignedOut } from "./hme";
 
 type SessionUser = { app_metadata?: Record<string, unknown> | null } | null | undefined;
-type SessionResult = { data: { session: { user: SessionUser } | null } };
+/** Supabase returns { data, error }; an error with a null session is an unknown state, not an empty one. */
+type SessionResult = { data: { session: { user: SessionUser } | null }; error?: { message?: string } | null };
 
 export type SignOutAuth = {
   getSession(): Promise<SessionResult>;
@@ -20,16 +21,23 @@ export type SignOutAuth = {
 export type SignOutOutcome =
   | { kind: "home" }
   | { kind: "honest-money"; url: string }
-  | { kind: "failed"; detail: string };
+  /** A session is still present on this device. */
+  | { kind: "failed"; detail: string }
+  /** The session could not be read after sign-out, so completion is not established. */
+  | { kind: "unknown"; detail: string };
 
 export async function performSignOut(auth: SignOutAuth, origin: string): Promise<SignOutOutcome> {
-  let hmeMember = false;
+  // Honest Money membership is learned from the session before it is cleared
+  // and remembered in sessionStorage, so a retry after an unconfirmed attempt
+  // (local session already gone) still finishes at honest.money/logout.
+  let hmeMember = hasHmeSignOutPending();
   try {
     const { data } = await auth.getSession();
-    hmeMember = Boolean(data.session?.user?.app_metadata?.["hme_member_id"]);
+    if (data.session?.user?.app_metadata?.["hme_member_id"]) hmeMember = true;
   } catch {
     // No readable session: a local sign-out can still be attempted below.
   }
+  if (hmeMember) markHmeSignedOut();
 
   let detail = "";
   try {
@@ -39,19 +47,17 @@ export async function performSignOut(auth: SignOutAuth, origin: string): Promise
     detail = e instanceof Error && e.message ? e.message : "sign_out_threw";
   }
 
-  // Completion means no session remains on this device, whatever signOut reported.
-  let remaining = true;
+  // Completion means an error-free read shows no session on this device,
+  // whatever signOut reported. A read that errors, or throws, proves nothing
+  // either way, so it is reported as unknown rather than as success.
   try {
-    const { data } = await auth.getSession();
-    remaining = data.session != null;
-  } catch {
-    remaining = true;
+    const { data, error } = await auth.getSession();
+    if (error) return { kind: "unknown", detail: error.message || detail || "session_read_error" };
+    if (data.session != null) return { kind: "failed", detail: detail || "session_still_present" };
+  } catch (e) {
+    return { kind: "unknown", detail: e instanceof Error && e.message ? e.message : detail || "session_read_threw" };
   }
-  if (remaining) return { kind: "failed", detail: detail || "session_still_present" };
 
-  if (hmeMember) {
-    markHmeSignedOut();
-    return { kind: "honest-money", url: hmeLogoutUrl(origin) };
-  }
+  if (hmeMember) return { kind: "honest-money", url: hmeLogoutUrl(origin) };
   return { kind: "home" };
 }
