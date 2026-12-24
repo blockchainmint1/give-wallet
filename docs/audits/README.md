@@ -1,0 +1,22 @@
+# Give Wallet audit reports
+
+Start with the reviewed application commit below. These are static review decisions. Production verification and deployment are separate.
+
+| Change | Reviewed commit | Latest decision |
+|---|---|---|
+| NectarPay signer and key | [d0394f9](give-wallet_d0394f9_77b9daa.md) | Conditional approval. Release first under the four checks in section 1. |
+| Ecosystem footer, subscription, sign-out and README | [413229a](give-wallet_413229a.md) | Approved for merge after the signer change. Findings 1–4 closed. |
+
+## Review history
+
+| Round | Report | Decision at the time |
+|---|---|---|
+| 5 | [413229a](give-wallet_413229a.md) | Approved. Current account controls the sign-out destination. |
+| 4 | [5700544](give-wallet_5700544.md) | Changes requested for abandoned sign-out. |
+| 3 | [6bfa84d](give-wallet_6bfa84d.md) | Findings 1–3 closed. Finding 4 opened. |
+| 2 | [acbc6af](give-wallet_acbc6af.md) | Finding 2 closed. Findings 1 and 3 partially resolved. |
+| 1 | [d0394f9 and 77b9daa](give-wallet_d0394f9_77b9daa.md) | Combined original report. Signer conditionally approved. Footer changes requested. |
+
+[Workflow and reusable chat instructions](WORKFLOW.md)
+
+Read these files directly on the auditor/reports branch. Keep this branch separate from application releases.
