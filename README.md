@@ -164,7 +164,7 @@ The browser only gets publishable values, which come from `.env`. Private keys a
 | Area | Secrets |
 |---|---|
 | TEXITcoin node and POP minting | `TXC_RPC_URL`, `TXC_RPC_USER`, `TXC_RPC_PASS`, `TXC_WIF`, `TXC_TOKEN_ID`, `TXC_TSD_TOKEN_ID` |
-| NectarPay | `NECTARPAY_PARTNER_KEY`, `NECTARPAY_PARTNER_ID` (the wallet partner UUID, not the HME site code), `NECTARPAY_REWARDS_SECRET` for separate merchant-dollar redemption |
+| NectarPay | `NECTARPAY_KEY` (this wallet's own key from NectarPay Admin → Give → Wallets; the former `NECTARPAY_PARTNER_KEY` is still read as a fallback), `NECTARPAY_PARTNER_ID` (the wallet partner UUID, not the HME site code), `NECTARPAY_REWARDS_SECRET` for separate merchant-dollar redemption |
 | NFC cards | `CARD_KEY_ENC` |
 | TSD bridge | `TSD_PARTNER_SECRET` |
 | Honest Money ecosystem | `HME_ECOSYSTEM`, `ECOSYSTEM_SITES_URL` |

@@ -1,7 +1,13 @@
 import { verifyTxcMessage } from "@/lib/wallet/txc-message";
 
-/** NectarPay's church-list signing address, pinned in the app. */
-export const NECTARPAY_CAUSES_SIGNER = "TmFtZmNYbLmK9uiS3zcXdWUrShB9WqxVdQ";
+/**
+ * NectarPay's cause-list signing address, pinned in the app.
+ * Rotated 2026-12-24 after NectarPay moved to its own server and the original
+ * signing secret was lost; the previous signer was TmFtZmNYbLmK9uiS3zcXdWUrShB9WqxVdQ.
+ * Only change this after confirming the address in NectarPay Admin, never from
+ * the feed itself.
+ */
+export const NECTARPAY_CAUSES_SIGNER = "Tetg3kWkTKonYZgfSvSmFhdLQstkYJVHF5";
 
 /** Verify NectarPay's signed list; returns null if unsigned, wrong signer, or altered. */
 export function parseSignedCauses(r: { signed_payload: string; signer: string; signature: string }): Charity[] | null {
