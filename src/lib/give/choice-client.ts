@@ -85,6 +85,8 @@ export async function changeChoice(
   write: (code: string | null) => Promise<{ code: string | null }>,
   store: ChoiceStore,
   next: Charity | null,
+  /** Whether the screen that asked still belongs to this wallet when the answer arrives; the copy is written only then. */
+  stillWanted: () => boolean = () => true,
 ): Promise<{ ok: true; saved: string | null; message: string } | { ok: false; message: string }> {
   let r: { code: string | null };
   try {
@@ -96,7 +98,7 @@ export async function changeChoice(
     const detail = e instanceof Error && e.message && e.message !== "unexpected_answer" ? e.message : "Couldn't save your Give choice. Please try again.";
     return { ok: false, message: detail };
   }
-  remember(store, r.code);
+  if (stillWanted()) remember(store, r.code);
   return { ok: true, saved: r.code, message: next ? `You're supporting ${next.name}` : "Give is off. Store payments go fully to the store." };
 }
 
@@ -134,13 +136,24 @@ type Write = (code: string | null) => Promise<{ code: string | null }>;
  *   the server's answer to the save is newer than anything they read. A save
  *   that fails leaves no lookup to finish, so a fresh one is started and the
  *   screen never stays on "checking".
+ * - `reset()` says the screen now belongs to another wallet (or to none:
+ *   locked, or gone). A save still pending from before then has already been
+ *   submitted and may well succeed on the server, but it belongs to the
+ *   earlier wallet: it shows nothing here, writes nothing to this phone's
+ *   copy, drops no lookup of the new wallet, and starts no lookup of its own.
  */
 export function choiceFlow(store: ChoiceStore, emit: (state: Partial<ChoiceState>) => void) {
   const lookups = latestOnly();
+  // Which wallet (or lock) the screen is on. Anything begun under an earlier value stays silent.
+  let generation = 0;
+  const reset = () => {
+    generation++;
+    lookups.invalidate();
+  };
   /** Resolves with what was shown, or null when this lookup was overtaken and showed nothing. */
   const recheck = (read: Read | null): Promise<ServerCheck | null> => {
     if (!read) {
-      lookups.invalidate();
+      reset();
       emit({ check: "locked" });
       return Promise.resolve("locked");
     }
@@ -154,22 +167,34 @@ export function choiceFlow(store: ChoiceStore, emit: (state: Partial<ChoiceState
   };
   return {
     recheck,
-    async save(write: Write, next: Charity | null, read: Read): ReturnType<typeof changeChoice> {
+    /** The wallet changed. Lookups and saves begun before now report nothing here. */
+    reset,
+    /**
+     * Resolves with the save's outcome, or null when the screen moved to
+     * another wallet (or locked, or closed) while the save was pending: the
+     * outcome then belongs to the earlier wallet and is not for this screen.
+     */
+    async save(write: Write, next: Charity | null, read: Read): Promise<Awaited<ReturnType<typeof changeChoice>> | null> {
+      const mine = generation;
+      const stillMine = () => generation === mine;
       lookups.invalidate();
       let settled = false;
       try {
-        const r = await changeChoice(write, store, next);
+        const r = await changeChoice(write, store, next, stillMine);
+        if (!stillMine()) return null;
         if (!r.ok) return r;
         emit({ saved: r.saved, check: "confirmed" });
         settled = true;
         return r;
       } finally {
-        // Anything read while the save was in flight is older than the save's own answer.
-        lookups.invalidate();
-        if (!settled) void recheck(read);
+        if (stillMine()) {
+          // Anything read while the save was in flight is older than the save's own answer.
+          lookups.invalidate();
+          if (!settled) void recheck(read);
+        }
       }
     },
     /** The screen is going away: nothing in flight may report back. */
-    stop: () => lookups.invalidate(),
+    stop: reset,
   };
 }

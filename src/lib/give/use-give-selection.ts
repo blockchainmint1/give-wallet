@@ -40,6 +40,7 @@ export function useGiveSelection(mnemonic: string | null): { selection: GiveSele
 
   useEffect(() => {
     const f = flow.current;
+    f.reset(); // a different wallet, or none
     if (!mnemonic) {
       void f.recheck(null);
       return;

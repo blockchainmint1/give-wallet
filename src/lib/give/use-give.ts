@@ -33,8 +33,13 @@ export function useGive() {
   }));
   const read = useMemo(() => (mnemonic ? () => getGiveRecipient({ data: ownerEnvelope(mnemonic, "give-get", {}) }) : null), [mnemonic]);
   const recheck = useCallback(() => { void flow.current.recheck(read); }, [read]);
-  useEffect(() => recheck(), [recheck]);
-  useEffect(() => () => flow.current.stop(), []);
+  // A different wallet (or none): whatever the previous one still has in flight stays silent here.
+  useEffect(() => {
+    const f = flow.current;
+    f.reset();
+    void f.recheck(read);
+    return () => f.stop();
+  }, [read]);
 
   useEffect(() => {
     setChosen(phoneChoiceStore.get());
@@ -65,6 +70,7 @@ export function useGive() {
         c,
         () => getGiveRecipient({ data: ownerEnvelope(mnemonic, "give-get", {}) }),
       );
+      if (r === null) return false; // the wallet changed meanwhile: that save belongs to the earlier wallet, nothing to say here
       if (!r.ok) { toast.error(r.message); return false; } // nothing changed: the saved cause and Stop giving stay as they were
       if (r.saved) favorite(r.saved);
       toast.success(r.message);

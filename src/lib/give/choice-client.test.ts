@@ -161,7 +161,7 @@ describe("P2 in the flow the hooks run: overlapping saves and lookups", () => {
     const initial = s.flow.recheck(() => first.promise);
     expect(s.state.check).toBe("checking");
     const r = await s.flow.save(async () => { throw new Error("offline"); }, canyon, async () => ({ code: null }));
-    expect(r.ok).toBe(false);
+    expect(r?.ok).toBe(false);
     first.resolve({ code: null }); // the original read is discarded ...
     expect(await initial).toBeNull();
     await tick(); // ... and the fresh lookup started by the failed save has answered
@@ -194,5 +194,111 @@ describe("P2 in the flow the hooks run: overlapping saves and lookups", () => {
     expect(s.p.value).toBeNull();
     expect(await s.flow.recheck(async () => ({ code: CANYON }))).toBe("confirmed");
     expect(s.state).toEqual({ saved: CANYON, check: "confirmed" });
+  });
+});
+
+/**
+ * Audit 0d73639, P4: a save still pending when the screen moves to another
+ * wallet, locks or closes belongs to the earlier wallet. It must show nothing,
+ * write nothing to the phone's copy, drop none of the new wallet's lookups,
+ * and start no lookup of its own.
+ */
+describe("P4: a pending save from a previous wallet stays silent", () => {
+  function held<T>() {
+    let resolve!: (v: T) => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  }
+  function screen(initial: string | null) {
+    const p = phone(initial);
+    let state: { saved: string | null; check: string } = { saved: initial, check: "confirmed" };
+    const flow = choiceFlow(p.store, (s) => { state = { ...state, ...s }; });
+    return { p, flow, get state() { return state; } };
+  }
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  /** Wallet B's read, counted so a recovery read for A would show up as an extra call. */
+  const counted = (answer: { code: string | null }) => {
+    const reads: number[] = [];
+    return { reads, read: async () => { reads.push(1); return answer; } };
+  };
+
+  it("A's save succeeds after switching to B: only B's result is shown and cached, no recovery read starts", async () => {
+    const s = screen(MONSON);
+    const write = held<{ code: string | null }>();
+    const saving = s.flow.save(() => write.promise, canyon, async () => ({ code: CANYON }));
+    s.flow.reset(); // wallet B
+    const b = counted({ code: null });
+    const bLookup = s.flow.recheck(b.read);
+    write.resolve({ code: CANYON }); // the server did save A's choice ...
+    expect(await saving).toBeNull(); // ... but it is not this screen's to show
+    expect(await bLookup).toBe("confirmed"); // B's lookup was not dropped
+    await tick();
+    expect(s.state).toEqual({ saved: null, check: "confirmed" });
+    expect(s.p.value).toBeNull(); // the phone's copy is B's, not A's
+    expect(b.reads).toHaveLength(1); // nothing read for A afterwards
+  });
+
+  it("A's save fails after switching to B: B's lookup completes and no recovery read for A starts", async () => {
+    const s = screen(null);
+    const write = held<{ code: string | null }>();
+    const aReads: number[] = [];
+    const saving = s.flow.save(() => write.promise, null, async () => { aReads.push(1); return { code: MONSON }; });
+    s.flow.reset();
+    const b = counted({ code: CANYON });
+    const bLookup = s.flow.recheck(b.read);
+    write.reject(new Error("offline"));
+    expect(await saving).toBeNull();
+    expect(await bLookup).toBe("confirmed");
+    await tick();
+    expect(s.state).toEqual({ saved: CANYON, check: "confirmed" });
+    expect(s.p.value).toBe(CANYON);
+    expect(aReads).toHaveLength(0);
+    expect(b.reads).toHaveLength(1);
+  });
+
+  it("locking while A's save is pending: completing it leaves the screen locked, with no lookup and no cache write", async () => {
+    for (const outcome of ["success", "failure"] as const) {
+      const s = screen(MONSON);
+      const write = held<{ code: string | null }>();
+      const aReads: number[] = [];
+      const saving = s.flow.save(() => write.promise, null, async () => { aReads.push(1); return { code: null }; });
+      await s.flow.recheck(null); // locked
+      expect(s.state.check).toBe("locked");
+      if (outcome === "success") write.resolve({ code: null }); else write.reject(new Error("offline"));
+      expect(await saving).toBeNull();
+      await tick();
+      expect(s.state).toEqual({ saved: MONSON, check: "locked" });
+      expect(s.p.value).toBe(MONSON);
+      expect(aReads).toHaveLength(0);
+    }
+  });
+
+  it("the screen closes while A's save is pending: completing it does nothing", async () => {
+    const s = screen(null);
+    const write = held<{ code: string | null }>();
+    const aReads: number[] = [];
+    const saving = s.flow.save(() => write.promise, canyon, async () => { aReads.push(1); return { code: CANYON }; });
+    s.flow.stop();
+    write.resolve({ code: CANYON });
+    expect(await saving).toBeNull();
+    await tick();
+    expect(s.state).toEqual({ saved: null, check: "confirmed" }); // untouched since before the save
+    expect(s.p.value).toBeNull();
+    expect(aReads).toHaveLength(0);
+  });
+
+  it("an ordinary recheck within the same wallet is not a reset: the pending save still wins (P2 kept)", async () => {
+    const s = screen(MONSON);
+    const write = held<{ code: string | null }>();
+    const read = held<{ code: string | null }>();
+    const saving = s.flow.save(() => write.promise, null, async () => ({ code: null }));
+    const rechecking = s.flow.recheck(() => read.promise);
+    write.resolve({ code: null });
+    expect(await saving).toEqual({ ok: true, saved: null, message: "Give is off. Store payments go fully to the store." });
+    read.resolve({ code: MONSON });
+    expect(await rechecking).toBeNull();
+    expect(s.state).toEqual({ saved: null, check: "confirmed" });
+    expect(s.p.value).toBeNull();
   });
 });
