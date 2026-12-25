@@ -195,3 +195,46 @@ describe("the network's reply, from transport to operator message (M3, re-review
     expect(r.status === "unconfirmed" && r.message).toContain(id);
   });
 });
+
+describe("re-review 1370722: a missing node amount, and error envelopes that are not rejections", () => {
+  const ex = (confirmed: unknown, value = 5e8) => ({ txid: T, vout: 2, value, confirmed });
+  const dflt = { requireNode: true, allowUnconfirmed: false };
+  it("M2: in send mode the node must give a usable amount, even with positive depth", () => {
+    expect(judgeCoin(ex(true), { kind: "output", confirmations: 1, valueSats: null }, dflt)).toMatchObject({ stop: expect.stringContaining("no usable amount") });
+    // the CLI maps an absent or non-numeric amount to null, so both arrive here the same way
+    expect(judgeCoin(ex(true), { kind: "output", confirmations: 5, valueSats: null }, { requireNode: true, allowUnconfirmed: true })).toMatchObject({ stop: expect.stringContaining("no usable amount") });
+    // control: matching amount with depth is used; a disagreeing amount still stops; an unavailable node still stops
+    expect(judgeCoin(ex(true), { kind: "output", confirmations: 1, valueSats: 5e8 }, dflt)).toEqual({ use: true });
+    expect(judgeCoin(ex(true), { kind: "output", confirmations: 1, valueSats: 5e8 - 1 }, dflt)).toMatchObject({ stop: expect.stringContaining("the node says") });
+    expect(judgeCoin(ex(true), { kind: "unavailable", reason: "x" }, dflt)).toMatchObject({ stop: expect.stringContaining("could not be asked") });
+    // plan mode: left out, not a stop
+    expect(judgeCoin(ex(true), { kind: "output", confirmations: 1, valueSats: null }, { requireNode: false, allowUnconfirmed: false })).toMatchObject({ use: false, why: expect.stringContaining("no usable amount") });
+  });
+
+  const id = T;
+  const unconfirmedNamingId = (r: ReturnType<typeof readBroadcast>) => {
+    expect(r.status).toBe("unconfirmed");
+    expect(r.status === "unconfirmed" && r.message).toContain(id);
+    expect(r.status === "unconfirmed" && r.message).toContain("Do not run the split again");
+  };
+  it("M3: an empty RPC error object is not a rejection", () => {
+    unconfirmedNamingId(readBroadcast(id, readNodeSend(false, 500, { result: null, error: {} })));
+  });
+  it("M3: a generic upstream timeout error is not a rejection", () => {
+    unconfirmedNamingId(readBroadcast(id, readNodeSend(false, 504, { result: null, error: { code: -1, message: "upstream request timeout" } })));
+    unconfirmedNamingId(readBroadcast(id, readNodeSend(false, 500, { result: null, error: { code: -28, message: "Loading block index..." } })));
+  });
+  it("M3: a generic explorer HTTP 400 body is not a rejection", () => {
+    unconfirmedNamingId(readBroadcast(id, readExplorerSend(400, "Bad Request")));
+    unconfirmedNamingId(readBroadcast(id, readExplorerSend(400, "upstream request timeout")));
+  });
+  it("M3 controls: recognizable rejections are refused; already-held stays sent", () => {
+    expect(readBroadcast(id, readNodeSend(false, 500, { result: null, error: { code: -26, message: "txn-mempool-conflict" } }))).toMatchObject({ status: "refused", message: expect.stringContaining("Nothing was sent") });
+    expect(readBroadcast(id, readNodeSend(false, 500, { result: null, error: { code: -25, message: "Missing inputs" } }))).toMatchObject({ status: "refused" });
+    expect(readBroadcast(id, readNodeSend(false, 500, { result: null, error: { code: -26, message: "" } }))).toMatchObject({ status: "refused" }); // the verify-rejected code alone is evidence
+    expect(readBroadcast(id, readExplorerSend(400, 'sendrawtransaction RPC error: {"code":-26,"message":"txn-mempool-conflict"}'))).toMatchObject({ status: "refused" });
+    expect(readBroadcast(id, readExplorerSend(400, 'RPC error: {"code":-26,"message":"bad-txns-inputs-missingorspent"}'))).toMatchObject({ status: "refused" });
+    expect(readBroadcast(id, readNodeSend(false, 500, { result: null, error: { code: -27, message: "transaction already in block chain" } }))).toMatchObject({ status: "sent" });
+    expect(readBroadcast(id, readExplorerSend(400, 'RPC error: {"code":-27,"message":"txn-already-known"}'))).toMatchObject({ status: "sent" });
+  });
+});

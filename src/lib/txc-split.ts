@@ -169,7 +169,12 @@ export function judgeCoin(
   if (node?.kind === "spent") return { use: false, why: `${name}: the node says it is already spent` };
   if (node?.kind === "output") {
     const depth = typeof node.confirmations === "number" && Number.isFinite(node.confirmations) ? node.confirmations : null;
-    if (node.valueSats !== null && node.valueSats !== explorer.value) return { stop: `${name}: the node says ${node.valueSats} sats, the explorer ${explorer.value}; stopping` };
+    if (node.valueSats === null) {
+      // Two-source value agreement is part of the evidence; a node that gives no usable amount is not evidence.
+      if (opts.requireNode) return { stop: `${name}: the node gives no usable amount for it; stopping` };
+      return { use: false, why: `${name}: the node gives no usable amount` };
+    }
+    if (node.valueSats !== explorer.value) return { stop: `${name}: the node says ${node.valueSats} sats, the explorer ${explorer.value}; stopping` };
     if (depth === null) return opts.allowUnconfirmed ? { use: true } : { use: false, why: `${name}: the node gives no confirmation depth` };
     if (depth >= 1 && !explorerConfirmed && !opts.allowUnconfirmed) return { stop: `${name}: the node calls it confirmed, the explorer does not; stopping` };
     if (depth < 1 && explorerConfirmed) return { stop: `${name}: the explorer calls it confirmed, the node says ${depth} confirmations; stopping` };
@@ -194,14 +199,29 @@ export type BroadcastReply =
 /** The node already holds this exact transaction (same wording the grant code trusts). */
 const ALREADY_HELD = /already in block chain|already in mempool|txn-already-in-mempool|txn-already-known|already known/i;
 
-/** The node's JSON-RPC reply to sendrawtransaction. Only an error object is a refusal; anything unreadable is lost. */
+/**
+ * Evidence that the node looked at this transaction and rejected it: the
+ * verification error codes (-22 decode, -25 verify error, -26 verify rejected)
+ * and the reject reasons the mempool gives. An error envelope alone is not
+ * evidence; a generic or empty error says nothing about the transaction.
+ */
+const REJECT_CODES = new Set([-22, -25, -26]);
+const REJECT_WORDS = /txn-mempool-conflict|bad-txns-|missing-inputs|missing inputs|inputs-missingorspent|insufficient fee|min relay fee|mempool min fee|absurdly-high-fee|max-fee-exceeded|dust|non-final|non-BIP68-final|too-long-mempool-chain|mandatory-script-verify-flag|non-mandatory-script-verify-flag|scriptpubkey|tx-size|TX decode failed|txn-already-known|version/i;
+
+/** Classify a node error object: held, a recognizable rejection, or nothing usable. */
+function readNodeError(e: { code?: unknown; message?: unknown }): BroadcastReply {
+  const message = typeof e.message === "string" ? e.message : "";
+  const code = typeof e.code === "number" ? e.code : null;
+  const reason = (message || (code !== null ? `code ${code}` : "")).slice(0, 200);
+  if (ALREADY_HELD.test(message)) return { kind: "held", reason };
+  if ((code !== null && REJECT_CODES.has(code)) || REJECT_WORDS.test(message)) return { kind: "refused", reason };
+  return { kind: "lost", reason: reason ? `the node answered with an error that is not a transaction rejection (${reason})` : "the node answered with an empty error" };
+}
+
+/** The node's JSON-RPC reply to sendrawtransaction. Only recognizable rejection evidence is a refusal; anything else is lost. */
 export function readNodeSend(httpOk: boolean, status: number, body: unknown): BroadcastReply {
   const b = body && typeof body === "object" ? (body as { result?: unknown; error?: unknown }) : null;
-  if (b?.error && typeof b.error === "object") {
-    const e = b.error as { code?: unknown; message?: unknown };
-    const reason = String(e.message ?? e.code ?? "rejected").slice(0, 200);
-    return ALREADY_HELD.test(reason) ? { kind: "held", reason } : { kind: "refused", reason };
-  }
+  if (b?.error && typeof b.error === "object") return readNodeError(b.error as { code?: unknown; message?: unknown });
   if (httpOk && typeof b?.result === "string" && /^[0-9a-f]{64}$/i.test(b.result)) return { kind: "id", id: b.result };
   return { kind: "lost", reason: b?.result === null ? "the node answered with an empty result" : `http ${status}, no transaction id in the reply` };
 }
@@ -215,8 +235,10 @@ export function readExplorerSend(status: number, text: string): BroadcastReply {
   const t = text.trim();
   if (status >= 200 && status < 300) return /^[0-9a-f]{64}$/i.test(t) ? { kind: "id", id: t } : { kind: "lost", reason: `explorer ${status} without a transaction id` };
   if (ALREADY_HELD.test(t)) return { kind: "held", reason: t.slice(0, 200) };
-  if (status === 400 && t && !t.startsWith("<")) return { kind: "refused", reason: t.slice(0, 200) };
-  return { kind: "lost", reason: `explorer answered ${status}` };
+  // The explorer forwards the node's rejection text; only that text, or a verification error code in it, is evidence.
+  const code = /"code"\s*:\s*(-?\d+)/.exec(t);
+  if (status === 400 && !t.startsWith("<") && (REJECT_WORDS.test(t) || (code && REJECT_CODES.has(Number(code[1]))))) return { kind: "refused", reason: t.slice(0, 200) };
+  return { kind: "lost", reason: `explorer answered ${status}${t && !t.startsWith("<") ? ` (${t.slice(0, 120)})` : ""}` };
 }
 
 /**

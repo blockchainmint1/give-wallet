@@ -67,9 +67,11 @@ transaction instead of sending it.
 
 - `Sent.` or `The network already held this exact transaction`, with an explorer link: **submitted**.
   Go to step 5; the coins are not declared usable yet.
-- `The network refused the transaction`: nothing went out. Only a definitive rejection from the node
-  (or the node's rejection text forwarded by the explorer) is reported this way. Usually a coin was
-  spent meanwhile; plan again.
+- `The network refused the transaction`: nothing went out. Only recognizable rejection evidence is
+  reported this way: the node's verification error codes (-22, -25, -26) or its reject reasons such
+  as `txn-mempool-conflict` or `bad-txns-inputs-missingorspent`, directly or forwarded by the explorer.
+  A generic error, an empty error or a plain "Bad Request" is **not** treated as a refusal; it lands
+  in the unconfirmed case below. Usually a coin was spent meanwhile; plan again.
 - **`No answer from the network` or `answered with id ... not the built ...`** (exit code 3): the
   transaction may or may not be in the network. A timeout, a rate limit, a server error, an empty or
   unreadable reply all land here on purpose. Reconcile the printed id with the **submitting node**
