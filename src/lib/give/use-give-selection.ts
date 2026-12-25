@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { parseSignedCauses, type Charity } from "./charities";
 import { getSignedCauses } from "./causes.functions";
 import { getGiveRecipient } from "./recipient.functions";
-import { loadChoice, phoneChoiceStore, type ServerCheck } from "./choice-client";
+import { latestOnly, loadChoice, phoneChoiceStore, type ServerCheck } from "./choice-client";
 import { giveSelection, type CauseListState, type GiveSelection } from "./selection";
 import { ownerEnvelope } from "@/lib/wallet/nfc-cards";
 
@@ -18,6 +18,8 @@ export function useGiveSelection(mnemonic: string | null): { selection: GiveSele
   const [check, setCheck] = useState<ServerCheck>(mnemonic ? "checking" : "locked");
   const [list, setList] = useState<Charity[]>([]);
   const [listState, setListState] = useState<CauseListState>("loading");
+  // Only the newest lookup may show or cache its answer (an older one can arrive after a wallet change).
+  const lookups = useRef(latestOnly());
 
   useEffect(() => {
     let alive = true;
@@ -34,13 +36,18 @@ export function useGiveSelection(mnemonic: string | null): { selection: GiveSele
   }, []);
 
   useEffect(() => {
-    if (!mnemonic) return setCheck("locked");
+    if (!mnemonic) {
+      lookups.current.invalidate();
+      return setCheck("locked");
+    }
     let alive = true;
     let failed = false;
+    const guard = lookups.current;
     const ask = () => {
+      const wanted = guard.start();
       setCheck("checking");
-      void loadChoice(() => getGiveRecipient({ data: ownerEnvelope(mnemonic, "give-get", {}) }), phoneChoiceStore).then((r) => {
-        if (!alive) return;
+      void loadChoice(() => getGiveRecipient({ data: ownerEnvelope(mnemonic, "give-get", {}) }), phoneChoiceStore, wanted).then((r) => {
+        if (!alive || !wanted()) return;
         failed = r.check === "unconfirmed";
         setSaved(r.saved);
         setCheck(r.check);
@@ -52,6 +59,7 @@ export function useGiveSelection(mnemonic: string | null): { selection: GiveSele
     document.addEventListener("visibilitychange", again);
     return () => {
       alive = false;
+      guard.invalidate();
       window.removeEventListener("online", again);
       document.removeEventListener("visibilitychange", again);
     };

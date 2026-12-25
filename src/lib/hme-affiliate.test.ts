@@ -30,6 +30,14 @@ it("looks up the verified member ID and returns only public affiliate links", as
   expect(fetch.mock.calls[0]?.[1]?.redirect).toBe("manual");
   expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("X-HME-Site")).toBe("np-give");
 });
+it("sends the configured site code when HME_SITE_CODE names another site (audit P3)", async () => {
+  vi.stubEnv("HME_ECOSYSTEM", "test-only-key");
+  vi.stubEnv("HME_SITE_CODE", "give-wallet");
+  const fetch = vi.fn().mockResolvedValue(Response.json({ minerId: member, affiliateId: "member-test", profile: {}, wallets: [] }));
+  vi.stubGlobal("fetch", fetch);
+  await fetchHmeAffiliate(member);
+  expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("X-HME-Site")).toBe("give-wallet");
+});
 it("never uses another member's affiliate code", async () => {
   vi.stubEnv("HME_ECOSYSTEM", "test-only-key");
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ minerId: "22222222-2222-4222-8222-222222222222", affiliateId: "wrong-member" })));

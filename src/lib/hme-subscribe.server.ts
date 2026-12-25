@@ -1,5 +1,5 @@
 /** Server-only: posts a mailing-list sign-up to honest.money with the site key. */
-import { HME_SERVICE } from "./hme-config";
+import { hmeSiteCode } from "./hme.server";
 import { HME_SUBSCRIBE_URL, subscribeBody, type SubscribeInput, type SubscribeResult } from "./hme-subscribe";
 
 export async function subscribeOnServer(input: SubscribeInput, fetchImpl: typeof fetch = fetch): Promise<SubscribeResult> {
@@ -12,7 +12,7 @@ export async function subscribeOnServer(input: SubscribeInput, fetchImpl: typeof
       method: "POST",
       headers: {
         Authorization: `Bearer ${key}`,
-        "X-HME-Site": HME_SERVICE,
+        "X-HME-Site": hmeSiteCode(),
         "Content-Type": "application/json",
       },
       body: JSON.stringify(subscribeBody(input)),

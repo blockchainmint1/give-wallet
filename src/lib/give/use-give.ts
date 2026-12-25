@@ -1,12 +1,12 @@
 // Shared Give state for the Give page and the wallet home: NectarPay's signed
 // list, the one saved (active) cause, and this device's favorites.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { approvePayment, notApprovedMessage } from "@/lib/wallet/payment-approval";
 import { ownerEnvelope } from "@/lib/wallet/nfc-cards";
 import { useWallet } from "@/lib/wallet/wallet-context";
 import { CHARITIES, matchCause, parseSignedCauses, type Charity } from "./charities";
-import { changeChoice, loadChoice, phoneChoiceStore, type ServerCheck } from "./choice-client";
+import { changeChoice, latestOnly, loadChoice, phoneChoiceStore, type ServerCheck } from "./choice-client";
 import { getSignedCauses } from "./causes.functions";
 import { getGiveRecipient, setGiveRecipient } from "./recipient.functions";
 import type { CauseListState } from "./selection";
@@ -25,10 +25,18 @@ export function useGive() {
 
   // The saved choice (used by card taps too) wins over this phone's copy, but
   // only when the server actually answers. A failed check keeps the phone's copy.
+  // A lookup overtaken by a save, a wallet change or a newer lookup is dropped:
+  // it must not show or cache an older answer over the newer one.
+  const lookups = useRef(latestOnly());
   const recheck = useCallback(() => {
-    if (!mnemonic) return setCheck("locked");
+    if (!mnemonic) {
+      lookups.current.invalidate();
+      return setCheck("locked");
+    }
+    const wanted = lookups.current.start();
     setCheck("checking");
-    void loadChoice(() => getGiveRecipient({ data: ownerEnvelope(mnemonic, "give-get", {}) }), phoneChoiceStore).then((r) => {
+    void loadChoice(() => getGiveRecipient({ data: ownerEnvelope(mnemonic, "give-get", {}) }), phoneChoiceStore, wanted).then((r) => {
+      if (!wanted()) return;
       setChosen(r.saved);
       setCheck(r.check);
     });
@@ -58,6 +66,8 @@ export function useGive() {
     // Face ID / fingerprint first, while the tap still counts on phone browsers.
     if (!(await approvePayment(mnemonic, "Approve your Give choice"))) { toast.error(notApprovedMessage("change")); return false; }
     setSaving(true);
+    // From here the member's new choice is the newest truth: an older lookup still in flight is ignored.
+    lookups.current.invalidate();
     try {
       const r = await changeChoice((code) => setGiveRecipient({ data: ownerEnvelope(mnemonic, "give-set", { code }) }), phoneChoiceStore, c);
       if (!r.ok) { toast.error(r.message); return false; } // nothing changed: the saved cause and Stop giving stay as they were

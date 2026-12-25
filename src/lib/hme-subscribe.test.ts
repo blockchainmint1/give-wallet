@@ -42,6 +42,14 @@ describe("server call to honest.money", () => {
     expect(JSON.parse(String(init.body))).toEqual(subscribeBody({ email: "jane@example.org" }));
   });
 
+  it("sends the configured site code when HME_SITE_CODE names another site (audit P3)", async () => {
+    vi.stubEnv("HME_ECOSYSTEM", "audit-test-only-site-key");
+    vi.stubEnv("HME_SITE_CODE", "give-wallet");
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ ok: true, id: "x", status: "active", existing: false }));
+    await subscribeOnServer({ email: "jane@example.org" }, fetchMock);
+    expect(new Headers((fetchMock.mock.calls[0] as [string, RequestInit])[1].headers).get("X-HME-Site")).toBe("give-wallet");
+  });
+
   it("reports an already-subscribed address as existing", async () => {
     vi.stubEnv("HME_ECOSYSTEM", "audit-test-only-site-key");
     const fetchMock = vi.fn().mockResolvedValue(Response.json({ ok: true, id: "x", status: "active", existing: true }));
