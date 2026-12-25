@@ -6,12 +6,13 @@ Start with the reviewed application commit below. These are static review decisi
 |---|---|---|
 | NectarPay signer and key | [d0394f9](give-wallet_d0394f9_77b9daa.md) | Conditional approval. Release first under the four checks in section 1. |
 | Ecosystem footer, subscription, sign-out and README | [413229a](give-wallet_413229a.md) | Approved for merge after the signer change. Findings 1–4 closed. |
-| POP parity port | [0d73639](give-wallet_0d73639.md) | Changes requested. P1–P3 closed. P4 open for pending saves across wallet changes. |
+| POP parity port | [f82b4f6](give-wallet_f82b4f6.md) | Approved for merge after signer and footer. P1–P4 closed. Production checks remain open. |
 
 ## Review history
 
 | Round | Report | Decision at the time |
 |---|---|---|
+| Parity 4 | [f82b4f6](give-wallet_f82b4f6.md) | P4 closed. Same-wallet recovery retained. |
 | Parity 3 | [0d73639](give-wallet_0d73639.md) | P2 closed. P4 opened for save completion after switching or locking. |
 | Parity 2 | [12fb97e](give-wallet_12fb97e.md) | Two remaining Give lookup and save sequences under P2. |
 | Parity 1 | [45d2427](give-wallet_45d2427.md) | Give state and HME site configuration corrections requested. |
