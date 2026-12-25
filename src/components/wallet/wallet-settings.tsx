@@ -12,6 +12,8 @@ import {
   LogOut,
   MapPin,
   ScanLine,
+  Send,
+  ChevronRight,
   UserRound,
   Trash2,
 } from "lucide-react";
@@ -690,6 +692,19 @@ export function WalletSettings({
         </div>
         <Switch checked={nearby} onCheckedChange={toggleNearby} aria-label="Nearby alerts" />
       </div>
+
+      <Link to="/nfc" hash="telegram" className="flex items-center justify-between rounded-xl border border-white/10 bg-black/20 px-3 py-2">
+        <div className="flex items-center gap-2">
+          <Send className="h-4 w-4 text-muted-foreground" />
+          <div>
+            <p className="font-display text-sm font-semibold uppercase">Telegram alerts and approvals</p>
+            <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+              For Tap to Pay cards · set up on the cards page
+            </p>
+          </div>
+        </div>
+        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+      </Link>
 
       {/* Cloud backup (Google/Apple) hidden at Bobby's request — component kept for later. */}
       <HmBackupCard />

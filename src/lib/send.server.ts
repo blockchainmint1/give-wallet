@@ -6,6 +6,8 @@ import * as ecc from "@bitcoinerlab/secp256k1";
 import { TXC_NETWORK } from "./txc.server";
 import { isRelayableOmniPayload } from "./wallet/transaction-policy";
 import { selectPaymentCoins } from "./payment-coins";
+import { NO_TXC_FOR_FEE, sweepRecipientSats } from "./send-sweep";
+import { MAX_TXC_PARTS, splitSats } from "./txc-parts";
 
 bitcoin.initEccLib(ecc);
 
@@ -82,7 +84,14 @@ async function isUnspent(txid: string, vout: number): Promise<boolean> {
   }
 }
 
-async function getCandidateUtxos(addr: string, exclude: Set<string> = new Set()): Promise<Utxo[]> {
+/**
+ * Coins the server itself knows about before the explorer does: change from a
+ * transaction it broadcast moments ago. Server-internal only; never accepted
+ * from a client (see pocket-spends.server.ts).
+ */
+export type KnownCoin = { txid: string; vout: number; value: number; hex: string };
+
+async function getCandidateUtxos(addr: string, exclude: Set<string> = new Set(), known: KnownCoin[] = []): Promise<Utxo[]> {
   const res = await fetch(`${MEMPOOL_BASE}/address/${addr}/utxo`);
   if (!res.ok) throw new Error(`utxo fetch http ${res.status}`);
   const raw = (await res.json()) as Array<{
@@ -91,11 +100,24 @@ async function getCandidateUtxos(addr: string, exclude: Set<string> = new Set())
     value: number;
     status: { confirmed: boolean };
   }>;
-  return raw
+  const listed = raw
     .filter((u) => !exclude.has(`${u.txid}:${u.vout}`))
     .sort((a, b) => Number(b.status.confirmed) - Number(a.status.confirmed) || b.value - a.value)
     .map(({ txid, vout, value }) => ({ txid, vout, value }));
+  // Known coins go last: coins the explorer lists are always spent first.
+  const have = new Set(listed.map((u) => `${u.txid}:${u.vout}`));
+  for (const k of known) {
+    const id = `${k.txid}:${k.vout}`;
+    if (have.has(id) || exclude.has(id)) continue;
+    have.add(id);
+    txHexCache.set(k.txid, k.hex); // the explorer may not serve it yet
+    listed.push({ txid: k.txid, vout: k.vout, value: k.value });
+  }
+  return listed;
 }
+
+/** The wallet's on-device checker refuses transactions with more inputs than this. */
+const SWEEP_MAX_INPUTS = 100;
 
 /** Previous-tx hex is immutable per txid — cache it for the process lifetime. */
 const txHexCache = new Map<string, string>();
@@ -184,9 +206,22 @@ export async function buildUnsignedSend(opts: {
   txcAmount?: number;
   /** "txid:vout" coins this device just spent — skip them. */
   exclude?: string[];
-}): Promise<UnsignedSend> {
+  /** Server-internal: unconfirmed change this server just created for `from`. */
+  known?: KnownCoin[];
+  /** Empty the address: spend every coin and deliver all TXC left after the
+   *  fee to the recipient, with no change output. For a TSD send the TXC rides
+   *  along in the same transaction; for a TXC send `amount` is ignored. The
+   *  caller reads the exact figure from `recipientSats` and checks it on-device. */
+  sweepTxc?: boolean;
+  /** Deliver the recipient's TXC as this many separate coins (2 to 8) of the
+   *  same total. Used when funding a card pocket; the wallet checks the exact
+   *  coins on-device. */
+  txcParts?: number;
+}): Promise<UnsignedSend & { recipientSats: number; remainingInputs: number }> {
   const network = TXC_NETWORK;
   if (opts.asset !== "tsd" && opts.asset !== "txc") throw new Error("POP rewards cannot be sent or spent");
+  if (opts.sweepTxc && opts.txcAmount !== undefined)
+    throw new Error("Emptying an address cannot also name a TXC amount");
   if (opts.txcAmount !== undefined && opts.asset !== "tsd")
     throw new Error("Extra TXC can only ride along with a TSD send");
   const feeRatePromise = getFeeRate();
@@ -196,7 +231,7 @@ export async function buildUnsignedSend(opts: {
   let recipientSats = DUST_SATS;
 
   // Prepare the token payload and fetch coins at the same time.
-  const utxosPromise = getCandidateUtxos(opts.from, new Set(opts.exclude ?? []));
+  const utxosPromise = getCandidateUtxos(opts.from, new Set(opts.exclude ?? []), opts.known);
 
   if (opts.asset === "tsd") {
     // Omni reads the recipient from a legacy output — a bech32 (txc1…) target
@@ -223,7 +258,7 @@ export async function buildUnsignedSend(opts: {
         throw new Error("TXC amounts must use at most eight decimal places");
       recipientSats += extra;
     }
-  } else {
+  } else if (!opts.sweepTxc) {
     recipientSats = Math.round(opts.amount * 1e8);
     if (!Number.isFinite(recipientSats) || recipientSats < DUST_SATS) {
       throw new Error(`Minimum TXC send is ${(DUST_SATS / 1e8).toFixed(8)} TXC`);
@@ -232,21 +267,30 @@ export async function buildUnsignedSend(opts: {
 
   const utxos = await utxosPromise;
   if (utxos.length === 0) {
-    throw new Error(
-      "This address has no TXC to pay the network fee. Send a small amount of TXC to it first, then retry.",
-    );
+    throw new Error(`${NO_TXC_FOR_FEE} Send a small amount of TXC to it first, then retry.`);
   }
   const FEE_SATS_PER_VBYTE = await feeRatePromise;
 
+  // The recipient's coins: one, unless asked for the same total as several.
+  const parts = opts.txcParts ?? 1;
+  if (opts.txcParts !== undefined && opts.asset === "tsd" && opts.txcAmount === undefined)
+    throw new Error("There is no TXC to deliver as several coins");
+  if (opts.txcParts !== undefined && (!Number.isInteger(parts) || parts < 2 || parts > MAX_TXC_PARTS))
+    throw new Error("Invalid number of coins");
 
   const psbt = new bitcoin.Psbt({ network });
   const vsizeFor = (n: number) =>
-    10 + 148 * n + 34 * 2 + (opReturnScript ? 10 + opReturnLen : 0);
+    10 + 148 * n + 34 * (1 + parts) + (opReturnScript ? 10 + opReturnLen : 0);
 
   // Pick coins first (no network), then fetch every prev-tx hex in parallel.
+  // Emptying takes every coin that is still unspent, up to the 100 inputs the
+  // wallet's own checker accepts; a payment takes only what covers it.
   const used = await selectPaymentCoins(utxos,
-    (total, count) => total >= recipientSats + vsizeFor(count) * FEE_SATS_PER_VBYTE + DUST_SATS,
+    opts.sweepTxc
+      ? (_total, count) => count >= Math.min(utxos.length, SWEEP_MAX_INPUTS)
+      : (total, count) => total >= recipientSats + vsizeFor(count) * FEE_SATS_PER_VBYTE + DUST_SATS,
     isUnspent);
+  if (opts.sweepTxc && used.length > SWEEP_MAX_INPUTS) used.length = SWEEP_MAX_INPUTS;
   if (!used.length) throw new Error("This address has no unspent TXC to pay the network fee. Please retry.");
   const inputSats = used.reduce((total, coin) => total + coin.value, 0);
 
@@ -259,18 +303,37 @@ export async function buildUnsignedSend(opts: {
 
 
   const fee = vsizeFor(used.length) * FEE_SATS_PER_VBYTE;
+  if (opts.sweepTxc) {
+    recipientSats = sweepRecipientSats(inputSats, fee, opts.asset);
+  }
   const change = inputSats - recipientSats - fee;
   if (change < 0) throw new Error("Not enough TXC to cover the amount plus network fee.");
 
   if (opReturnScript) psbt.addOutput({ script: opReturnScript, value: 0n });
-  psbt.addOutput({ address: opts.to, value: BigInt(recipientSats) });
+  // Every coin goes to the one recipient, and change stays last, exactly where
+  // it is in an unsplit send, so the token layer reads the same recipient.
+  // The sizes are worked out here, from the final recipient amount.
+  const pieces = splitSats(BigInt(recipientSats), parts);
+  if (pieces.some((sats) => sats < BigInt(DUST_SATS))) throw new Error("That is too little TXC to deliver as several coins");
+  for (const sats of pieces) psbt.addOutput({ address: opts.to, value: sats });
   if (change >= DUST_SATS) psbt.addOutput({ address: opts.from, value: BigInt(change) });
 
+  // Coins this emptying transaction did not take. The selector stops only when
+  // it has 100 spendable coins or has examined every candidate (the rest were
+  // already spent), so anything is left over only when the cap was reached.
+  const taken = new Set(used.map((u) => `${u.txid}:${u.vout}`));
+  const remainingInputs = opts.sweepTxc && used.length >= SWEEP_MAX_INPUTS
+    ? utxos.filter((u) => !taken.has(`${u.txid}:${u.vout}`)).length
+    : 0;
   return {
     psbtBase64: psbt.toBase64(),
-    feeSats: fee,
+    // An emptied address has no change output, so anything shaved off the
+    // recipient's figure is paid as fee too.
+    feeSats: opts.sweepTxc ? inputSats - recipientSats : fee,
     inputCount: used.length,
-    totalSats: recipientSats + fee,
+    totalSats: opts.sweepTxc ? inputSats : recipientSats + fee,
+    recipientSats,
+    remainingInputs,
     inputs: used.map((u) => `${u.txid}:${u.vout}`),
     feeRate: FEE_SATS_PER_VBYTE,
   };
@@ -285,13 +348,15 @@ export async function buildUnsignedSplitSend(opts: {
   from: string;
   recipients: { to: string; amount: number }[];
   exclude?: string[];
+  /** Server-internal: unconfirmed change this server just created for `from`. */
+  known?: KnownCoin[];
 }): Promise<UnsignedSend> {
   const network = TXC_NETWORK;
   const n = opts.recipients.length;
   if (n < 1 || n > 10) throw new Error("A split payment needs 1–10 recipients");
   const id = tsdPropertyId();
   const feeRatePromise = getFeeRate();
-  const utxosPromise = getCandidateUtxos(opts.from, new Set(opts.exclude ?? []));
+  const utxosPromise = getCandidateUtxos(opts.from, new Set(opts.exclude ?? []), opts.known);
   const data = Buffer.alloc(13 + n * 9);
   data.write("omni", 0, "ascii");
   data.writeUInt16BE(7, 6);

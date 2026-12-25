@@ -106,7 +106,7 @@ export default {
           "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://api.fontshare.com",
           "font-src 'self' https://fonts.gstatic.com https://cdn.fontshare.com data:",
           "img-src 'self' https: data: blob:",
-          `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.lovable.app https://*.lovable.dev https://honest.money https://*.honest.money https://cryptopop.org https://app.nectar-pay.com https://mempool.texitcoin.org https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com https://*.gstatic.com${stripeWindow ? " https://api.stripe.com https://crypto.link.com" : ""}` + (development ? " ws: wss:" : ""),
+          `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.lovable.app https://*.lovable.dev https://honest.money https://*.honest.money https://give.nectar-pay.com https://app.nectar-pay.com https://mempool.texitcoin.org https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com https://*.gstatic.com${stripeWindow ? " https://api.stripe.com https://crypto.link.com" : ""}` + (development ? " ws: wss:" : ""),
           stripeWindow
             ? "frame-src 'self' https://crypto.link.com https://js.stripe.com https://crypto-js.stripe.com https://m.stripe.network"
             : "frame-src 'self' https://*.lovable.dev https://*.lovable.app https://honest.money https://accounts.google.com",

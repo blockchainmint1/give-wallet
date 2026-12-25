@@ -10,6 +10,7 @@
 // keeps working with zero caller changes.
 
 import * as bitcoin from "bitcoinjs-lib";
+import { broadcastGrant, readNodeAnswer, type NodeSendResult } from "./grant-broadcast";
 import { ECPairFactory } from "ecpair";
 import * as ecc from "@bitcoinerlab/secp256k1";
 import bs58check from "bs58check";
@@ -54,13 +55,17 @@ function envOrThrow(name: string): string {
 
 // ---------- RPC ----------
 
-export async function rpc<T = unknown>(method: string, params: unknown[]): Promise<T> {
+function rpcTarget(): { fullUrl: string; auth: string } {
   const url = process.env.TXC_RPC_URL ?? process.env.TXC_RPC_ADDRESS;
   if (!url) throw new Error("TXC_RPC_URL (or TXC_RPC_ADDRESS) not configured");
   const user = envOrThrow("TXC_RPC_USER");
   const pass = envOrThrow("TXC_RPC_PASS");
   const auth = "Basic " + Buffer.from(`${user}:${pass}`).toString("base64");
-  const fullUrl = url.startsWith("http") ? url : `https://${url}`;
+  return { fullUrl: url.startsWith("http") ? url : `https://${url}`, auth };
+}
+
+export async function rpc<T = unknown>(method: string, params: unknown[]): Promise<T> {
+  const { fullUrl, auth } = rpcTarget();
   const res = await fetch(fullUrl, {
     method: "POST",
     headers: { "content-type": "text/plain", authorization: auth },
@@ -175,6 +180,34 @@ export async function getTxHex(txid: string): Promise<string> {
   }
   // Explorer may not have indexed a just-broadcast tx yet — ask the node.
   return rpc<string>("getrawtransaction", [txid]);
+}
+
+/**
+ * Hand a signed transaction to our node and say plainly what happened.
+ */
+async function sendToNode(rawHex: string): Promise<NodeSendResult> {
+  const { fullUrl, auth } = rpcTarget();
+  let res: Response;
+  try {
+    res = await fetch(fullUrl, {
+      method: "POST",
+      headers: { "content-type": "text/plain", authorization: auth },
+      body: JSON.stringify({ jsonrpc: "1.0", id: "cp", method: "sendrawtransaction", params: [rawHex] }),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (e) {
+    return { kind: "no-answer", reason: e instanceof Error ? e.name : "network error" };
+  }
+  return readNodeAnswer(res.ok, res.status, await res.json().catch(() => null));
+}
+
+/** Does the node hold this transaction, in its waiting list or in a block? */
+async function nodeHasTx(txid: string): Promise<boolean> {
+  try {
+    return typeof (await rpc<unknown>("getrawtransaction", [txid])) === "string";
+  } catch {
+    return false;
+  }
 }
 
 export async function broadcast(rawHex: string): Promise<string> {
@@ -370,9 +403,11 @@ async function buildAndBroadcastLocked(opts: {
     psbt.signInput(i, signer);
   }
   psbt.finalizeAllInputs();
-  const rawHex = psbt.extractTransaction().toHex();
+  const tx = psbt.extractTransaction();
 
-  const txid = await broadcast(rawHex);
+  // POP grants go to our own node only, so a refusal is final and a lost
+  // answer is checked against that same node before anything is recorded.
+  const txid = await broadcastGrant(tx.toHex(), tx.getId(), { send: sendToNode, has: nodeHasTx });
   return { txHash: txid, minterAddress: issuer };
 }
 

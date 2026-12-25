@@ -36,9 +36,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     });
 
+    // Sign in with Honest Money, finished in a separate desktop window, says so here.
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin || (e.data as { type?: unknown } | null)?.type !== "hme-sso-done") return;
+      void supabase.auth.getSession().then(({ data: { session: s } }) => {
+        if (mounted) setSession(s);
+      });
+    };
+    window.addEventListener("message", onMessage);
+
     return () => {
       mounted = false;
       subscription.unsubscribe();
+      window.removeEventListener("message", onMessage);
     };
   }, []);
 

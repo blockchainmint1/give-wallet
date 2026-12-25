@@ -196,7 +196,7 @@ src/
 │   ├── give.tsx            Pick a cause to support
 │   ├── nfc*.tsx            Tap-to-pay cards
 │   ├── merchants.tsx       Merchant map
-│   ├── events*.tsx         Community events and RSVPs
+│   ├── events*.tsx         Community events and RSVPs (read from give.nectar-pay.com's public events feed)
 │   ├── help.tsx            Help center (shoppers, support, store owners)
 │   ├── settings.tsx        Security, backup, Face ID, legal
 │   ├── sso.tsx, logout.tsx Honest Money sign-in and sign-out
@@ -250,8 +250,8 @@ The browser only gets publishable values, which come from `.env`. Private keys a
 | NFC cards | `CARD_KEY_ENC` |
 | TSD bridge | `TSD_PARTNER_SECRET` |
 | Stripe onramp | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_ONRAMP_WEBHOOK_SECRET` (or `STRIPE_WEBHOOK_SECRET`) |
-| Honest Money ecosystem | `HME_ECOSYSTEM` (per-site key: sign-in tickets, hub events, affiliate lookup, mailing list), `ECOSYSTEM_SITES_URL` |
-| Maps, alerts, email | `GOOGLE_MAPS_SERVER_KEY`, `TELEGRAM_API_KEY`, `AWS_SES_*` |
+| Honest Money ecosystem | `HME_ECOSYSTEM` (per-site key: sign-in tickets, hub events, affiliate lookup, mailing list), `HME_SITE_CODE` (this site's stable site code; `np-give` if unset), `ECOSYSTEM_SITES_URL` |
+| Maps, alerts, email | `GOOGLE_MAPS_SERVER_KEY`, `GOOGLE_MAPS_BROWSER_KEY` (the browser map key for this site's address; the built-in key is the fallback), `TELEGRAM_BOT_TOKEN` (the alerts bot's own token from BotFather; without it the Lovable gateway's `TELEGRAM_API_KEY` is used), `AWS_SES_*` |
 
 The values above belong to each deployment. If you run your own copy, you need your own partner credentials from NectarPay and Honest Money, and your own keys for everything else; nothing in this repository grants access to the live service.
 

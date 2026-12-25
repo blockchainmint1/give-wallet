@@ -8,7 +8,7 @@ import { base64, hex } from "@scure/base";
 import { pubkeyToTxcAddress, verifyTxcMessage } from "@/lib/wallet/txc-message";
 import { splitGiving, validateSend, validateSplitSend, type SplitIntent } from "@/lib/wallet/transaction-policy";
 import { afterResponse } from "@/lib/background.server";
-import { telegramConnectionKey } from "@/lib/telegram.server";
+import { telegramCall, telegramSecretSource } from "@/lib/telegram.server";
 
 const enc = new TextEncoder();
 type Admin = Awaited<typeof import("@/integrations/supabase/client.server")>["supabaseAdmin"];
@@ -96,28 +96,12 @@ export function verifyOwner(env: { owner: string; ts: number; action: string; bo
 }
 
 // ---------- Telegram ----------
-const TG = "https://connector-gateway.lovable.dev/telegram";
 export async function tg(method: string, body: Record<string, unknown>) {
-  const L = process.env.LOVABLE_API_KEY;
-  const T = telegramConnectionKey();
-  if (!L || !T) return null;
-  const res = await fetch(`${TG}/${method}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${L}`, "X-Connection-Api-Key": T, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const text = await res.text();
-  if (!res.ok) console.error(`[nfc tg] ${method} ${res.status}: ${text}`);
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
+  return telegramCall(method, body, "nfc tg");
 }
 
 export async function telegramSecret(): Promise<string> {
-  const k = telegramConnectionKey() ?? "";
-  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(`telegram-webhook:${k}`)));
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(`telegram-webhook:${telegramSecretSource()}`)));
   return base64.encode(d).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
@@ -170,8 +154,8 @@ export async function executePayment(
     return { status: "failed", reason };
   };
   if (!c || !k || !c.enabled || c.killed_at) return fail("Card is off");
+  const { pocketSpends, isCoinConflict } = await import("./pocket-spends.server");
   try {
-    const key = await decryptKey(k.enc_key);
     const { buildUnsignedSend, buildUnsignedSplitSend, broadcastRaw } = await import("@/lib/send.server");
     let program: string | null = null;
     if (p.give_discount_pct != null) {
@@ -179,20 +163,39 @@ export async function executePayment(
       program = (await fetchVerifiedGive()).programAddress;
     }
     const plan = givingPlan(p.give_discount_pct, Number(p.tsd_amount), p.recipient, c.pocket_address, p.give_recipient_address, program);
-    let built;
-    if (plan) {
-      built = await buildUnsignedSplitSend(plan.intent);
-      validateSplitSend(built.psbtBase64, plan.intent, [c.pocket_address]);
-    } else {
-      const intent = { asset: "tsd" as const, from: c.pocket_address, to: p.recipient, amount: Number(p.tsd_amount) };
-      built = await buildUnsignedSend(intent);
-      validateSend(built.psbtBase64, intent, [c.pocket_address]);
-    }
-    const tx = Transaction.fromPSBT(base64.decode(built.psbtBase64), { allowUnknownOutputs: true });
-    if (tx.sign(key) === 0) throw new Error("Card key didn't match its pocket");
-    tx.finalize();
-    key.fill(0);
-    const txid = await broadcastRaw(tx.hex);
+    // One payment at a time per pocket, built from what this server knows it
+    // just spent and just received as change. The explorer takes a few seconds
+    // to notice a new transaction; a second tap inside that window must not be
+    // built from its stale list.
+    const { tx, txid } = await pocketSpends.run(c.pocket_address, async () => {
+      const recent = pocketSpends.view(c.pocket_address);
+      let built;
+      if (plan) {
+        built = await buildUnsignedSplitSend({ ...plan.intent, ...recent });
+        validateSplitSend(built.psbtBase64, plan.intent, [c.pocket_address]);
+      } else {
+        const intent = { asset: "tsd" as const, from: c.pocket_address, to: p.recipient, amount: Number(p.tsd_amount) };
+        built = await buildUnsignedSend({ ...intent, ...recent });
+        validateSend(built.psbtBase64, intent, [c.pocket_address]);
+      }
+      const tx = Transaction.fromPSBT(base64.decode(built.psbtBase64), { allowUnknownOutputs: true });
+      // The card key is decrypted only once the transaction is built and checked, and wiped straight after.
+      const key = await decryptKey(k.enc_key);
+      try {
+        if (tx.sign(key) === 0) throw new Error("Card key didn't match its pocket");
+      } finally {
+        key.fill(0);
+      }
+      tx.finalize();
+      const txid = await broadcastRaw(tx.hex);
+      // The money has moved. Remembering it must never turn that into a failure.
+      try {
+        pocketSpends.note(c.pocket_address, tx.hex);
+      } catch (e) {
+        console.error("[nfc pay] could not record spend", e);
+      }
+      return { tx, txid };
+    });
     await sb.from("nfc_card_payments").update({ status: "sent", txid }).eq("id", paymentId);
     afterResponse(async () => {
       const { notifyBroadcastProgress } = await import("./nectarpay-progress.server");
@@ -209,6 +212,8 @@ export async function executePayment(
     return { status: "sent", txid };
   } catch (e) {
     console.error("[nfc pay]", e);
+    // The network disagrees with what we remembered: start again from the explorer's view.
+    if (isCoinConflict(e)) pocketSpends.forget(c.pocket_address);
     return fail(e instanceof Error ? e.message : "Payment failed");
   }
 }

@@ -1,16 +1,19 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   CalendarDays,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Copy,
   Heart,
   Loader2,
+  QrCode,
+  Share2,
   ShoppingBag,
   Trophy,
   Users,
@@ -23,7 +26,6 @@ import { getAddressRewards, type WalletReward } from "@/lib/wallet-activity.func
 import { nectarReceiptUrl } from "@/lib/nectarpay";
 import { useWallet } from "@/lib/wallet/wallet-context";
 import { BottomNav, BottomNavSpacer } from "@/components/bottom-nav";
-import { SiteFooter } from "@/components/site-footer";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { UnlockScreen } from "@/components/wallet/unlock-screen";
@@ -31,6 +33,12 @@ import { paginatePopHistory } from "@/lib/pop-history-pagination";
 import { useAuth } from "@/hooks/use-auth";
 import { getMyHmeAffiliate } from "@/lib/hme.functions";
 import { openHmeLogin } from "@/lib/hme";
+import { SiteFooter } from "@/components/site-footer";
+import { shareLink } from "@/lib/share-link";
+import { referState } from "@/lib/refer-card";
+import { useGiveSelection } from "@/lib/give/use-give-selection";
+import { giveTileLine } from "@/lib/give/selection";
+import { QRCodeSVG } from "qrcode.react";
 
 export const Route = createFileRoute("/leaderboard")({
   head: () => ({
@@ -110,7 +118,7 @@ function PageHeader() {
 }
 
 function PopPage() {
-  const { address, status } = useWallet();
+  const { address, status, mnemonic } = useWallet();
   const { user, loading: authLoading } = useAuth();
   const fetchAffiliate = useServerFn(getMyHmeAffiliate);
   const memberId = user?.app_metadata?.["hme_member_id"];
@@ -133,6 +141,14 @@ function PopPage() {
   const [points, setPoints] = useState<number | null>(null);
   const [loadingMine, setLoadingMine] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [showQr, setShowQr] = useState(false);
+  const give = useGiveSelection(mnemonic);
+  const giveTile = giveTileLine(give.selection, give.check);
+  const qrBox = useRef<HTMLDivElement>(null);
+  // Bring the code clear of the bottom bar when it opens, so it can be scanned straight away.
+  useEffect(() => {
+    if (showQr) qrBox.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [showQr]);
 
   useEffect(() => {
     let alive = true;
@@ -163,13 +179,19 @@ function PopPage() {
     };
   }, [address, fetchRewards]);
 
-  // Read the site address only after the page is live in the browser, so the
-  // server render never touches `window`.
-  const [origin, setOrigin] = useState("");
-  useEffect(() => setOrigin(window.location.origin), []);
-  const inviteLink = hasHme
-    ? affiliate.data?.links?.walletLink ?? ""
-    : address && origin ? `${origin}/?ref=${address}` : "";
+  // Referrals are Honest Money's: the only invite link is the member's own Honest Money link.
+  const refer = referState({ authLoading, hasHme, affiliatePending: affiliate.isPending, walletLink: affiliate.data?.links?.walletLink });
+  const inviteLink = refer.kind === "ready" ? refer.link : "";
+
+  const shareInvite = async () => {
+    const r = await shareLink(navigator, {
+      title: "NectarGIVE Wallet",
+      text: "Get the NectarGIVE wallet and earn POP when you shop:",
+      url: inviteLink,
+    });
+    if (r === "copied") toast.success("Invite link copied");
+    if (r === "failed") toast.error("Couldn't share. Long-press the link to copy it.");
+  };
 
   const copyInvite = async () => {
     if (!inviteLink) return;
@@ -214,7 +236,7 @@ function PopPage() {
           </Card>
         </main>
         <SiteFooter />
-        <BottomNavSpacer />
+      <BottomNavSpacer />
         <BottomNav />
       </div>
     );
@@ -430,8 +452,9 @@ function PopPage() {
                   <span className="block font-display text-base font-semibold uppercase tracking-wide">
                     Give
                   </span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">
-                    Pick a church or charity to support
+                  <span data-give-tile className={`mt-0.5 flex items-center gap-1 text-xs ${giveTile.on ? "text-foreground" : "text-muted-foreground"}`}>
+                    {giveTile.on ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden /> : null}
+                    <span className="min-w-0 truncate">{giveTile.text}</span>
                   </span>
                 </span>
                 <span className="shrink-0 text-right">
@@ -454,11 +477,11 @@ function PopPage() {
                     Send a friend your invite link
                   </span>
                 </span>
-                <span className="shrink-0 rounded-full border border-white/15 px-2 py-0.5 font-mono text-[9px] uppercase tracking-widest text-muted-foreground">
-                  soon
-                </span>
+                {refer.kind === "ready" ? (
+                  <span data-refer-on className="shrink-0 font-display text-sm font-semibold text-primary">On</span>
+                ) : null}
               </div>
-              {inviteLink && !authLoading ? (
+              {inviteLink ? (
                 <Button
                   type="button"
                   onClick={copyInvite}
@@ -473,32 +496,52 @@ function PopPage() {
                     <Copy className="h-3.5 w-3.5 shrink-0" />
                   )}
                 </Button>
+              ) : null}
+              {inviteLink ? (
+                <>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <Button type="button" onClick={shareInvite}>
+                      <Share2 className="mr-2 h-4 w-4" /> Share
+                    </Button>
+                    <Button type="button" variant="outline" aria-expanded={showQr} onClick={() => setShowQr((v) => !v)}>
+                      <QrCode className="mr-2 h-4 w-4" /> {showQr ? "Hide QR code" : "Show QR code"}
+                    </Button>
+                  </div>
+                  {showQr ? (
+                    <div ref={qrBox} data-invite-qr className="mt-3 flex flex-col items-center gap-2">
+                      <div className="rounded-xl bg-white p-3">
+                        <QRCodeSVG value={inviteLink} size={208} level="M" marginSize={1} />
+                      </div>
+                      <p className="text-center text-xs text-muted-foreground">
+                        Have a friend point their phone camera at this code to open your invite link.
+                      </p>
+                    </div>
+                  ) : null}
+                </>
               ) : (
                 <p className="mt-3 text-xs text-muted-foreground">
-                  {authLoading || (hasHme && affiliate.isPending)
-                    ? "Checking your Honest Money affiliate link…"
-                    : hasHme
-                      ? "Your Honest Money affiliate link is temporarily unavailable."
-                      : "Your invite link appears once your wallet is set up."}
+                  {refer.kind === "checking"
+                    ? "Checking your Honest Money invite link…"
+                    : refer.kind === "unavailable"
+                      ? "Your Honest Money invite link is temporarily unavailable."
+                      : "Your invite link comes from your Honest Money account. Sign in to get it."}
                 </p>
               )}
-              {hasHme && affiliate.data?.links ? (
-                <p className="mt-2 break-words text-[11px] text-muted-foreground">
-                  Your Honest Money link: <a href={affiliate.data.links.defaultLink} target="_blank" rel="noopener noreferrer" className="text-primary underline">{affiliate.data.links.defaultLink}</a>
-                </p>
-              ) : !hasHme && !authLoading ? (
-                <Button variant="link" size="sm" onClick={openHmeLogin} className="mt-1 h-auto px-0 text-xs">
+              {refer.kind === "sign-in" ? (
+                <Button type="button" onClick={openHmeLogin} className="mt-2 w-full">
                   Sign in with Honest Money
                 </Button>
-              ) : hasHme && !affiliate.isPending ? (
+              ) : refer.kind === "unavailable" ? (
                 <Button variant="link" size="sm" disabled={affiliate.isFetching} onClick={() => void affiliate.refetch()} className="mt-1 h-auto px-0 text-xs">
                   Try again
                 </Button>
               ) : null}
-              <p className="mt-2 text-[11px] text-muted-foreground">
-                Referral POP isn't live yet. Keep the link — we will tell you the day it starts
-                crediting.
-              </p>
+              {refer.kind === "ready" ? (
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  Referrals are tracked and credited by{" "}
+                  <a href="https://honest.money" target="_blank" rel="noopener noreferrer" className="text-primary underline">Honest Money</a>.
+                </p>
+              ) : null}
             </Card>
           </div>
         </section>

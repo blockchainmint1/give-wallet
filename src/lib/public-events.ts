@@ -2,7 +2,7 @@
 // any events locally — it reads them from the main site's public API and links
 // RSVPs back there.
 
-export const MAIN_SITE_ORIGIN = "https://cryptopop.org";
+export const MAIN_SITE_ORIGIN = "https://give.nectar-pay.com";
 
 /** Public events feed on the main site (see listPublicEvents). */
 export const MAIN_SITE_EVENTS_API = `${MAIN_SITE_ORIGIN}/api/public/events`;

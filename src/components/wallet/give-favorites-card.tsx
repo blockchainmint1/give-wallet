@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { captureGiveLink, clearPendingLink, GIVE_LINK_EVENT, matchCauseFromLink, readPendingLink, shouldAskForCause } from "@/lib/give/favorites";
 import { ChooseCauseDialog } from "./choose-cause-dialog";
+import type { Charity } from "@/lib/give/charities";
 
 // "Not now" lasts until the wallet is next opened (a reload locks it and clears this).
 let skippedThisVisit = false;
@@ -26,10 +27,10 @@ export function GiveFavoritesCard({ onScan, holdPrompt = false }: { onScan: () =
     return () => window.removeEventListener(GIVE_LINK_EVENT, onOffer);
   }, []);
 
-  const offered = linkText && g.listState === "ready" ? matchCauseFromLink(linkText, g.list) : null;
+  const offered = linkText && g.listState === "verified" ? matchCauseFromLink(linkText, g.list) : null;
   const done = () => { clearPendingLink(); setLinkText(null); };
-  const active = (code: string) => g.chosen?.toUpperCase() === code.toUpperCase();
-  const ask = !holdPrompt && shouldAskForCause({ unlocked: g.unlocked, savedKnown: g.savedKnown, chosen: g.chosen, listReady: g.listState === "ready", skipped });
+  const active = (c: { code: string; address: string }) => g.isChosen(c as Charity);
+  const ask = !holdPrompt && shouldAskForCause({ unlocked: g.unlocked, savedKnown: g.savedKnown, chosen: g.chosen, listReady: g.listState === "verified", skipped });
 
   return (
     <Card className="space-y-3 border-white/12 bg-white/5 p-5 backdrop-blur-xl">
@@ -42,7 +43,7 @@ export function GiveFavoritesCard({ onScan, holdPrompt = false }: { onScan: () =
 
       {linkText && g.listState !== "loading" && (
         offered ? (
-          active(offered.code) ? (
+          active(offered) ? (
             <div className="space-y-2 rounded-xl border border-primary/40 bg-primary/10 p-3" role="status">
               <p className="text-sm">You're already supporting {offered.name}.</p>
               <Button size="sm" variant="ghost" className="px-0" onClick={done}>OK</Button>
@@ -70,12 +71,12 @@ export function GiveFavoritesCard({ onScan, holdPrompt = false }: { onScan: () =
         <p className="text-sm text-muted-foreground">Loading causes…</p>
       ) : g.favoriteCauses.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {g.listState === "failed" ? "We couldn't load the list of causes just now." : "Add a church, school or charity and a share of your purchases at Give stores goes to them."}
+          {g.listState === "unavailable" ? "We couldn't load the list of causes just now." : "Add a church, school or charity and a share of your purchases at Give stores goes to them."}
         </p>
       ) : (
         <>
           {g.favoriteCauses.map((c) => {
-            const on = active(c.code);
+            const on = active(c);
             return (
               <button key={c.code} type="button" disabled={on || g.saving} aria-pressed={on} onClick={() => void g.save(c)}
                 className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-white/10 bg-black/20 px-3 py-3 text-left transition hover:bg-white/10 disabled:opacity-100 aria-pressed:border-primary/50">
