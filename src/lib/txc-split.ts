@@ -206,7 +206,16 @@ const ALREADY_HELD = /already in block chain|already in mempool|txn-already-in-m
  * evidence; a generic or empty error says nothing about the transaction.
  */
 const REJECT_CODES = new Set([-22, -25, -26]);
-const REJECT_WORDS = /txn-mempool-conflict|bad-txns-|missing-inputs|missing inputs|inputs-missingorspent|insufficient fee|min relay fee|mempool min fee|absurdly-high-fee|max-fee-exceeded|dust|non-final|non-BIP68-final|too-long-mempool-chain|mandatory-script-verify-flag|non-mandatory-script-verify-flag|scriptpubkey|tx-size|TX decode failed|txn-already-known|version/i;
+/** Reject reasons that cannot occur as incidental text: hyphenated or multi-word mempool reasons. */
+const REJECT_WORDS = /txn-mempool-conflict|bad-txns-|missing-inputs|missing inputs|inputs-missingorspent|insufficient fee|min relay fee|mempool min fee|absurdly-high-fee|max-fee-exceeded|non-BIP68-final|too-long-mempool-chain|mandatory-script-verify-flag|non-mandatory-script-verify-flag|TX decode failed/i;
+/** One-word reject reasons the node gives on their own; matched only as the entire reason, never inside other text. */
+const STANDALONE_REASONS = /^(version|dust|non-final|scriptpubkey|tx-size|multi-op-return|bare-multisig|scriptsig-size|scriptsig-not-pushonly)$/i;
+
+/** Is this reason text a transaction rejection the node could have given? */
+function isRejectReason(text: string): boolean {
+  const t = text.trim().replace(/^sendrawtransaction RPC error:\s*/i, "").trim();
+  return REJECT_WORDS.test(t) || STANDALONE_REASONS.test(t);
+}
 
 /** Classify a node error object: held, a recognizable rejection, or nothing usable. */
 function readNodeError(e: { code?: unknown; message?: unknown }): BroadcastReply {
@@ -214,7 +223,7 @@ function readNodeError(e: { code?: unknown; message?: unknown }): BroadcastReply
   const code = typeof e.code === "number" ? e.code : null;
   const reason = (message || (code !== null ? `code ${code}` : "")).slice(0, 200);
   if (ALREADY_HELD.test(message)) return { kind: "held", reason };
-  if ((code !== null && REJECT_CODES.has(code)) || REJECT_WORDS.test(message)) return { kind: "refused", reason };
+  if ((code !== null && REJECT_CODES.has(code)) || isRejectReason(message)) return { kind: "refused", reason };
   return { kind: "lost", reason: reason ? `the node answered with an error that is not a transaction rejection (${reason})` : "the node answered with an empty error" };
 }
 
@@ -235,9 +244,21 @@ export function readExplorerSend(status: number, text: string): BroadcastReply {
   const t = text.trim();
   if (status >= 200 && status < 300) return /^[0-9a-f]{64}$/i.test(t) ? { kind: "id", id: t } : { kind: "lost", reason: `explorer ${status} without a transaction id` };
   if (ALREADY_HELD.test(t)) return { kind: "held", reason: t.slice(0, 200) };
-  // The explorer forwards the node's rejection text; only that text, or a verification error code in it, is evidence.
-  const code = /"code"\s*:\s*(-?\d+)/.exec(t);
-  if (status === 400 && !t.startsWith("<") && (REJECT_WORDS.test(t) || (code && REJECT_CODES.has(Number(code[1]))))) return { kind: "refused", reason: t.slice(0, 200) };
+  // The explorer forwards the node's rejection as JSON ({"code":-26,"message":"..."}) or as plain
+  // text. Only the node's own reason fields and codes are evidence; field names and other
+  // metadata in the body are not scanned.
+  if (status === 400 && !t.startsWith("<")) {
+    const json = /\{[\s\S]*\}/.exec(t);
+    let parsed: { code?: unknown; message?: unknown; error?: unknown } | null = null;
+    if (json) { try { parsed = JSON.parse(json[0]); } catch { parsed = null; } }
+    if (parsed) {
+      const code = typeof parsed.code === "number" ? parsed.code : null;
+      const reasons = [parsed.message, parsed.error].filter((v): v is string => typeof v === "string");
+      if ((code !== null && REJECT_CODES.has(code)) || reasons.some(isRejectReason)) return { kind: "refused", reason: t.slice(0, 200) };
+    } else if (isRejectReason(t)) {
+      return { kind: "refused", reason: t.slice(0, 200) };
+    }
+  }
   return { kind: "lost", reason: `explorer answered ${status}${t && !t.startsWith("<") ? ` (${t.slice(0, 120)})` : ""}` };
 }
 

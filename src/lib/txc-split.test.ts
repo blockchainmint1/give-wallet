@@ -238,3 +238,33 @@ describe("re-review 1370722: a missing node amount, and error envelopes that are
     expect(readBroadcast(id, readExplorerSend(400, 'RPC error: {"code":-27,"message":"txn-already-known"}'))).toMatchObject({ status: "sent" });
   });
 });
+
+describe("re-review 313d71e: incidental 'version' text is not a rejection", () => {
+  const id = T;
+  const unconfirmedNamingId = (r: ReturnType<typeof readBroadcast>) => {
+    expect(r.status).toBe("unconfirmed");
+    expect(r.status === "unconfirmed" && r.message).toContain(id);
+    expect(r.status === "unconfirmed" && r.message).toContain("Do not run the split again");
+  };
+  it("explorer 400 whose body has a 'version' field and a generic error is unconfirmed", () => {
+    unconfirmedNamingId(readBroadcast(id, readExplorerSend(400, '{"version":"1","error":"upstream timeout"}')));
+  });
+  it("node error -1 'Upstream timeout (gateway version 2)' is unconfirmed", () => {
+    unconfirmedNamingId(readBroadcast(id, readNodeSend(false, 504, { result: null, error: { code: -1, message: "Upstream timeout (gateway version 2)" } })));
+  });
+  it("other incidental mentions of one-word reasons inside unrelated text are not rejections either", () => {
+    unconfirmedNamingId(readBroadcast(id, readNodeSend(false, 500, { result: null, error: { code: -1, message: "dust storm took the gateway down" } })));
+    unconfirmedNamingId(readBroadcast(id, readExplorerSend(400, '{"scriptpubkey":"n/a","message":"service unavailable"}')));
+  });
+  it("controls: the node's standalone 'version' reason, hyphenated reasons, verification codes and the explorer's forwarded JSON are refused; already-held stays sent", () => {
+    expect(readBroadcast(id, readNodeSend(false, 500, { result: null, error: { code: -1, message: "version" } }))).toMatchObject({ status: "refused" });
+    expect(readBroadcast(id, readNodeSend(false, 500, { result: null, error: { code: -1, message: "dust" } }))).toMatchObject({ status: "refused" });
+    expect(readBroadcast(id, readNodeSend(false, 500, { result: null, error: { code: -26, message: "txn-mempool-conflict" } }))).toMatchObject({ status: "refused", message: expect.stringContaining("Nothing was sent") });
+    expect(readBroadcast(id, readNodeSend(false, 500, { result: null, error: { code: -26, message: "" } }))).toMatchObject({ status: "refused" });
+    expect(readBroadcast(id, readExplorerSend(400, 'sendrawtransaction RPC error: {"code":-26,"message":"txn-mempool-conflict"}'))).toMatchObject({ status: "refused" });
+    expect(readBroadcast(id, readExplorerSend(400, '{"code":-1,"message":"version"}'))).toMatchObject({ status: "refused" });
+    expect(readBroadcast(id, readExplorerSend(400, "bad-txns-inputs-missingorspent"))).toMatchObject({ status: "refused" });
+    expect(readBroadcast(id, readExplorerSend(400, '{"code":-27,"message":"txn-already-known"}'))).toMatchObject({ status: "sent" });
+    expect(readBroadcast(id, readNodeSend(false, 500, { result: null, error: { code: -27, message: "transaction already in block chain" } }))).toMatchObject({ status: "sent" });
+  });
+});
