@@ -48,8 +48,11 @@ touch ~/selfhost/shared.env && cd ~/src/give-wallet && docker run --rm -v "$PWD"
 
 What the script enforces in send mode, each one stopping the run with nothing sent:
 
-- the node must answer for every coin, and a coin the node says is spent is left out (`--without-node`
-  drops this and uses the explorer only; do not use it unless the node is down and you accept that);
+- every coin needs positive confirmation from both sources: the explorer must call it confirmed and
+  the node must report it unspent with one or more confirmations; a coin the node says is spent, or
+  with zero or unknown depth, is left out; a node that cannot be asked, or a node and explorer that
+  disagree on depth or value, stops the run (`--without-node` drops the node side and uses the
+  explorer's confirmed flag only; do not use it unless the node is down and you accept that);
 - the live plan must have the **same approval code** you passed, otherwise the coins changed since you
   planned: read the new plan it prints and decide again;
 - the key must derive to `--issuer`;
@@ -60,17 +63,65 @@ What the script enforces in send mode, each one stopping the run with nothing se
 It then prints the transaction id **before** sending. `--no-broadcast` stops there and prints the raw
 transaction instead of sending it.
 
-## 4. Read the outcome
+## 4. Read the outcome, and reconcile before anything else
 
-- `Sent.` with an explorer link: done. Both wallets use the new coins from their next mint onwards;
-  nothing restarts.
-- `The network refused the transaction`: nothing went out. Usually a coin was spent meanwhile; plan
-  again.
-- **`No answer from the network` or `answered with id ... not the built ...`**: the transaction may be
-  in the network. Look the printed id up at `https://mempool.texitcoin.org/tx/<id>` and wait for it to
-  appear or to be absent for a few minutes. **Do not run the split again until that id is settled**:
-  a second split on top of an unseen first one would split the new coins again and pay another fee.
-- If the run was interrupted after "Sending.", treat it the same way.
+- `Sent.` or `The network already held this exact transaction`, with an explorer link: **submitted**.
+  Go to step 5; the coins are not declared usable yet.
+- `The network refused the transaction`: nothing went out. Only a definitive rejection from the node
+  (or the node's rejection text forwarded by the explorer) is reported this way. Usually a coin was
+  spent meanwhile; plan again.
+- **`No answer from the network` or `answered with id ... not the built ...`** (exit code 3): the
+  transaction may or may not be in the network. A timeout, a rate limit, a server error, an empty or
+  unreadable reply all land here on purpose. Reconcile the printed id with the **submitting node**
+  and the explorer:
+
+  ```bash
+  cd ~/selfhost && docker compose --env-file apps/give-wallet/.env -f stack/compose.yml --profile web exec web node -e '
+  const id = process.argv[1]; const url = (process.env.TXC_RPC_URL || process.env.TXC_RPC_ADDRESS || "").replace(/^(?!http)/, "https://");
+  const auth = "Basic " + Buffer.from(process.env.TXC_RPC_USER + ":" + (process.env.TXC_RPC_PASS || process.env.TXC_RPC_PASSWORD)).toString("base64");
+  const rpc = async (m, p) => { const r = await fetch(url, { method: "POST", headers: { "content-type": "text/plain", authorization: auth }, body: JSON.stringify({ jsonrpc: "1.0", id: "rec", method: m, params: p }) }); return (await r.json()); };
+  (async () => {
+    const t = await rpc("getrawtransaction", [id, 1]);
+    if (t.result) { console.log("node HAS", id, "confirmations:", t.result.confirmations ?? 0); for (const i of t.result.vin) { const o = await rpc("gettxout", [i.txid, i.vout, true]); console.log("  input", i.txid + ":" + i.vout, o.result ? "still unspent at node (!)" : "spent"); } }
+    else console.log("node does NOT have", id, "-", t.error && t.error.message);
+  })();' ID
+  ```
+
+  Also look at `https://mempool.texitcoin.org/tx/<id>`. Then:
+  - node has it: the split went out; continue with step 5.
+  - node does not have it **and** every planned input is still unspent at the node (`gettxout` on
+    each returns an output; use the same command with the input ids): the split did not go out and
+    the coins are intact; you may plan again.
+  - anything else (node unreachable, inputs spent by something the node does not show, explorer and
+    node disagree): **manual review before any new split**. Absence from the explorer for a while
+    does not settle it on its own. Do not run the split again until a person has resolved it: a
+    second split on top of an unseen first one would split the new coins again and pay another fee.
+- If the run was interrupted after "Sending.", treat it as unconfirmed, same as above.
+
+## 5. Readiness: when both wallets can actually use the new coins
+
+Submission is not readiness. Both wallets pick coins the same way: the explorer's list for the
+address, each coin checked against the node. Declare the coins usable only when both sources show
+them:
+
+```bash
+curl -s https://mempool.texitcoin.org/api/address/TbMELaDs18ANkWuF21iCWt7xYdmWx7GS9S/utxo | python3 -c 'import json,sys; [print(u["txid"][:16], u["vout"], u["value"], "confirmed" if u["status"]["confirmed"] else "unconfirmed") for u in json.load(sys.stdin)]'
+```
+
+Expect the N new outputs of the split id, all `confirmed` (wait for a block if they are not). Then the
+node, for each new output (vout 0 to N-1 of the split id):
+
+```bash
+cd ~/selfhost && docker compose --env-file apps/give-wallet/.env -f stack/compose.yml --profile web exec web node -e '
+const [id, n] = [process.argv[1], Number(process.argv[2])]; const url = (process.env.TXC_RPC_URL || process.env.TXC_RPC_ADDRESS || "").replace(/^(?!http)/, "https://");
+const auth = "Basic " + Buffer.from(process.env.TXC_RPC_USER + ":" + (process.env.TXC_RPC_PASS || process.env.TXC_RPC_PASSWORD)).toString("base64");
+(async () => { for (let v = 0; v < n; v++) { const r = await fetch(url, { method: "POST", headers: { "content-type": "text/plain", authorization: auth }, body: JSON.stringify({ jsonrpc: "1.0", id: "r", method: "gettxout", params: [id, v, true] }) }); const j = await r.json(); console.log(id.slice(0, 16) + ":" + v, j.result ? "unspent, " + (j.result.confirmations ?? 0) + " confirmations" : "NOT at node"); } })();' ID 5
+```
+
+Only when the explorer lists them confirmed **and** the node reports each one unspent with one or
+more confirmations are the coins ready for both wallets (pop uses the same explorer and, if its node
+settings differ, run the node check from the `cryptopop` app as well). Until then grants from either
+wallet may still log `issuer has no UTXOs` and be retried.
 
 Then check for grants that lost a coin race during the operation, in both wallets:
 
@@ -78,10 +129,10 @@ Then check for grants that lost a coin race during the operation, in both wallet
 cd ~/selfhost && for app in give-wallet cryptopop; do echo "== $app"; docker compose --env-file apps/$app/.env -f stack/compose.yml exec -T db psql -U supabase_admin -d postgres -Atc "select id, status, left(coalesce(error,''),60), created_at from pop_awards where created_at > now() - interval '1 hour' and status <> 'sent' order by created_at"; done
 ```
 
-Rows with `issuer has no UTXOs` will clear by themselves. A row with `broadcast failed` needs a
-person: check whether its grant is on the explorer, and if it is not, the developer of that wallet
-re-queues it. The shopper's POP is not lost either way; it is late.
+Rows with `issuer has no UTXOs` clear by themselves once the coins are ready. A row with
+`broadcast failed` needs a person: check whether its grant is on the explorer, and if it is not, the
+developer of that wallet re-queues it. The shopper's POP is not lost either way; it is late.
 
-The runbook claims about automatic recovery are limited to what the retry code does
-(`src/lib/email-wallet.server.ts`, `neverLeftServer`): only "not configured", "issuer has no UTXOs"
-and "insufficient TXC funds" are ever re-sent.
+What the retry code re-sends on its own is only what `neverLeftServer` in
+`src/lib/email-wallet.server.ts` lists: "not configured", "issuer has no UTXOs" and "insufficient
+TXC funds". Nothing else is promised here.

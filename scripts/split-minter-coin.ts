@@ -19,7 +19,7 @@ import * as bitcoin from "bitcoinjs-lib";
 import { ECPairFactory } from "ecpair";
 import * as ecc from "@bitcoinerlab/secp256k1";
 import bs58check from "bs58check";
-import { describeSplit, planCode, planSplit, readBroadcast, reconcileSplit, type BroadcastReply, type SplitCoin } from "../src/lib/txc-split";
+import { describeSplit, judgeCoin, planCode, planSplit, readBroadcast, readExplorerSend, readNodeSend, reconcileSplit, type BroadcastReply, type NodeCoinView, type SplitCoin } from "../src/lib/txc-split";
 import { buildSplitTx, decodeTx, prevOutputValues } from "../src/lib/txc-split-build";
 
 bitcoin.initEccLib(ecc);
@@ -64,39 +64,53 @@ function rpcTarget(): { url: string; auth: string } | null {
   if (!raw || !user || !pass) return null;
   return { url: raw.startsWith("http") ? raw : `https://${raw}`, auth: "Basic " + Buffer.from(`${user}:${pass}`).toString("base64") };
 }
-async function rpc<T>(method: string, params: unknown[]): Promise<T> {
+async function rpcRaw(method: string, params: unknown[]): Promise<{ ok: boolean; status: number; body: unknown }> {
   const t = rpcTarget();
   if (!t) throw new Error("node not configured");
   const res = await fetch(t.url, { method: "POST", headers: { "content-type": "text/plain", authorization: t.auth }, body: JSON.stringify({ jsonrpc: "1.0", id: "split", method, params }), signal: AbortSignal.timeout(30_000) });
-  if (!res.ok) throw new Error(`rpc ${method} http ${res.status}`);
-  const j = (await res.json()) as { result: T; error: { message: string } | null };
+  return { ok: res.ok, status: res.status, body: await res.json().catch(() => null) };
+}
+async function rpc<T>(method: string, params: unknown[]): Promise<T> {
+  const r = await rpcRaw(method, params);
+  if (!r.ok) throw new Error(`rpc ${method} http ${r.status}`);
+  const j = (r.body ?? {}) as { result?: T; error?: { message: string } | null };
   if (j.error) throw new Error(`rpc ${method}: ${j.error.message}`);
-  return j.result;
+  if (!("result" in j)) throw new Error(`rpc ${method}: unreadable reply`);
+  return j.result as T;
+}
+
+/** What the node knows about one output, for judgeCoin. */
+async function nodeView(txid: string, vout: number): Promise<NodeCoinView> {
+  let out: unknown;
+  try {
+    out = await rpc<unknown>("gettxout", [txid, vout, true]);
+  } catch (e) {
+    return { kind: "unavailable", reason: e instanceof Error ? e.message : String(e) };
+  }
+  if (out === null || out === undefined) return { kind: "spent" };
+  const o = out as { confirmations?: unknown; value?: unknown };
+  const valueSats = typeof o.value === "number" && Number.isFinite(o.value) ? Math.round(o.value * 1e8) : null;
+  return { kind: "output", confirmations: o.confirmations, valueSats };
 }
 
 /**
- * The address's coins. In send mode (unless --without-node) every coin is
- * checked with the node and the node must answer: a coin the node says is
- * spent is left out, and a node that cannot be reached stops the run.
+ * The address's coins that may go into the plan. Default send mode wants
+ * positive confirmation from both the explorer and the node and stops on
+ * missing or contradictory evidence (judgeCoin). Plan mode previews with
+ * whatever is available.
  */
 async function coinsOf(addr: string, requireNode: boolean): Promise<SplitCoin[]> {
   const res = await fetch(`${MEMPOOL_BASE}/address/${addr}/utxo`);
   if (!res.ok) throw new Error(`explorer utxo list http ${res.status}`);
-  const raw = (await res.json()) as Array<{ txid: string; vout: number; value: number; status: { confirmed: boolean } }>;
-  if (requireNode && !rpcTarget()) throw new Error("node settings are not in the environment; send mode needs them (or --without-node, explorer only)");
+  const raw = (await res.json()) as Array<{ txid: string; vout: number; value: number; status?: { confirmed?: unknown } }>;
   const coins: SplitCoin[] = [];
   for (const u of raw) {
-    if (rpcTarget()) {
-      let out: unknown;
-      try {
-        out = await rpc<unknown>("gettxout", [u.txid, u.vout, true]);
-      } catch (e) {
-        if (requireNode) throw new Error(`the node could not confirm ${u.txid}:${u.vout} (${e instanceof Error ? e.message : e}); stopping`);
-        out = {}; // plan mode: keep the coin, the plan is only a preview
-      }
-      if (out === null || out === undefined) { console.log(`leaving out ${u.txid}:${u.vout}: the node says it is already spent`); continue; }
-    }
-    coins.push({ txid: u.txid, vout: u.vout, value: u.value, confirmed: u.status.confirmed });
+    const explorer = { txid: u.txid, vout: u.vout, value: u.value, confirmed: u.status?.confirmed };
+    const node = rpcTarget() ? await nodeView(u.txid, u.vout) : null;
+    const j = judgeCoin(explorer, node, { requireNode, allowUnconfirmed });
+    if ("stop" in j) throw new Error(j.stop);
+    if (!j.use) { console.log(`leaving out ${j.why}`); continue; }
+    coins.push({ txid: u.txid, vout: u.vout, value: u.value, confirmed: explorer.confirmed === true });
   }
   return coins;
 }
@@ -109,16 +123,10 @@ async function txHex(txid: string): Promise<string> {
 
 async function broadcast(rawHex: string): Promise<BroadcastReply> {
   try {
-    if (rpcTarget()) return { kind: "id", id: await rpc<string>("sendrawtransaction", [rawHex]) };
+    if (rpcTarget()) { const r = await rpcRaw("sendrawtransaction", [rawHex]); return readNodeSend(r.ok, r.status, r.body); }
     const res = await fetch(`${MEMPOOL_BASE}/tx`, { method: "POST", headers: { "content-type": "text/plain" }, body: rawHex, signal: AbortSignal.timeout(30_000) });
-    const text = (await res.text()).trim();
-    if (/^[0-9a-f]{64}$/i.test(text)) return { kind: "id", id: text };
-    if (res.status >= 400 && res.status < 500 && text) return { kind: "refused", reason: text.slice(0, 200) };
-    return { kind: "lost", reason: `explorer answered ${res.status}` };
+    return readExplorerSend(res.status, await res.text());
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    // The node names a refusal in its error message; anything else is a lost answer.
-    if (/^rpc sendrawtransaction: /.test(msg)) return { kind: "refused", reason: msg.replace(/^rpc sendrawtransaction: /, "") };
     return { kind: "lost", reason: e instanceof Error ? e.name : "network error" };
   }
 }
@@ -152,7 +160,7 @@ async function broadcast(rawHex: string): Promise<BroadcastReply> {
 
   console.log(`Sending. If this run is interrupted, look up ${EXPLORER}/tx/${id} before doing anything else.`);
   const outcome = readBroadcast(id, await broadcast(tx.toHex()));
-  if (outcome.status === "sent") { console.log(`Sent. ${EXPLORER}/tx/${id}`); return; }
+  if (outcome.status === "sent") { console.log(`${outcome.note ?? "Sent."} ${EXPLORER}/tx/${id}\nSubmitted, not yet ready: follow runbook step 5 before declaring the coins usable.`); return; }
   console.error(outcome.message);
   process.exit(outcome.status === "refused" ? 1 : 3);
 })().catch((e) => { console.error("split not done:", e instanceof Error ? e.message : e); process.exit(1); });

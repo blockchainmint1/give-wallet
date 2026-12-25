@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeSplit, planCode, planSplit, readBroadcast, reconcileSplit, splitVsize } from "./txc-split";
+import { describeSplit, judgeCoin, planCode, planSplit, readBroadcast, readExplorerSend, readNodeSend, reconcileSplit, splitVsize } from "./txc-split";
 
 const T = "9ae4ab7ff87c2958251b35a6e6f0701fe85c405121e031e92f04da779f6cb999";
 const coin = (value: number, confirmed = true, vout = 0, txid = T) => ({ txid, vout, value, confirmed });
@@ -115,5 +115,83 @@ describe("reading the network's answer (M3)", () => {
   });
   it("a refusal is final and says nothing was sent", () => {
     expect(readBroadcast(id, { kind: "refused", reason: "txn-mempool-conflict" })).toMatchObject({ status: "refused", message: expect.stringContaining("Nothing was sent") });
+  });
+});
+
+describe("judging a coin before it enters the plan (M2, re-review)", () => {
+  const ex = (confirmed: unknown, value = 5e8) => ({ txid: T, vout: 2, value, confirmed });
+  const dflt = { requireNode: true, allowUnconfirmed: false };
+  it("default send mode: used only with explorer confirmed and node depth of one or more", () => {
+    expect(judgeCoin(ex(true), { kind: "output", confirmations: 3, valueSats: 5e8 }, dflt)).toEqual({ use: true });
+  });
+  it("an absent explorer status is not confirmation", () => {
+    expect(judgeCoin(ex(undefined), null, { requireNode: false, allowUnconfirmed: false })).toMatchObject({ use: false, why: expect.stringContaining("not confirmed by the explorer") });
+    // and with a node that calls it confirmed, the disagreement stops the run rather than being guessed away
+    expect(judgeCoin(ex(undefined), { kind: "output", confirmations: 2, valueSats: 5e8 }, dflt)).toMatchObject({ stop: expect.stringContaining("the explorer does not") });
+  });
+  it("zero or absent node depth is excluded; depth zero against an explorer 'confirmed' is a contradiction that stops", () => {
+    expect(judgeCoin(ex(false), { kind: "output", confirmations: 0, valueSats: 5e8 }, dflt)).toMatchObject({ use: false, why: expect.stringContaining("0 confirmations") });
+    expect(judgeCoin(ex(false), { kind: "output", confirmations: undefined, valueSats: 5e8 }, dflt)).toMatchObject({ use: false, why: expect.stringContaining("no confirmation depth") });
+    expect(judgeCoin(ex(true), { kind: "output", confirmations: 0, valueSats: 5e8 }, dflt)).toMatchObject({ stop: expect.stringContaining("says 0 confirmations") });
+  });
+  it("a value the node and the explorer disagree on stops the run", () => {
+    expect(judgeCoin(ex(true), { kind: "output", confirmations: 3, valueSats: 5e8 + 1 }, dflt)).toMatchObject({ stop: expect.stringContaining("the node says") });
+  });
+  it("a configured node that cannot be asked stops the run in send mode, and is only a preview caveat in plan mode", () => {
+    expect(judgeCoin(ex(true), { kind: "unavailable", reason: "rpc gettxout http 502" }, dflt)).toMatchObject({ stop: expect.stringContaining("could not be asked") });
+    expect(judgeCoin(ex(true), { kind: "unavailable", reason: "rpc gettxout http 502" }, { requireNode: false, allowUnconfirmed: false })).toEqual({ use: true });
+  });
+  it("send mode without node settings stops; a coin the node says is spent is left out", () => {
+    expect(judgeCoin(ex(true), null, dflt)).toMatchObject({ stop: expect.stringContaining("node settings are not in the environment") });
+    expect(judgeCoin(ex(true), { kind: "spent" }, dflt)).toMatchObject({ use: false, why: expect.stringContaining("already spent") });
+  });
+  it("--allow-unconfirmed accepts depth zero but still needs the node to answer and the values to agree", () => {
+    const lax = { requireNode: true, allowUnconfirmed: true };
+    expect(judgeCoin(ex(false), { kind: "output", confirmations: 0, valueSats: 5e8 }, lax)).toEqual({ use: true });
+    expect(judgeCoin(ex(false), { kind: "unavailable", reason: "x" }, lax)).toMatchObject({ stop: expect.any(String) });
+    expect(judgeCoin(ex(false), { kind: "output", confirmations: 0, valueSats: 1 }, lax)).toMatchObject({ stop: expect.stringContaining("the node says") });
+  });
+  it("the planner itself no longer treats an absent status as confirmed", () => {
+    expect(() => planSplit({ coins: [{ txid: T, vout: 2, value: 5e8 }], parts: 2 })).toThrow("no spendable coins");
+    expect(planSplit({ coins: [{ txid: T, vout: 2, value: 5e8 }], parts: 2, allowUnconfirmed: true }).inputs).toHaveLength(1);
+  });
+});
+
+describe("the network's reply, from transport to operator message (M3, re-review)", () => {
+  const id = T;
+  const other = "92b3db486b21fb330533cae0a04ec4dda29d925361dc44e9ec1125916929aba8";
+  it("explorer: an id is sent; a 408 timeout is unconfirmed, never a refusal", () => {
+    expect(readBroadcast(id, readExplorerSend(200, `${id}\n`))).toEqual({ status: "sent" });
+    const r = readBroadcast(id, readExplorerSend(408, "Request Timeout"));
+    expect(r.status).toBe("unconfirmed");
+    expect(r.status === "unconfirmed" && r.message).toContain(id);
+    expect(r.status === "unconfirmed" && r.message).toContain("Do not run the split again");
+  });
+  it("explorer: 429, 5xx and an HTML error page are unconfirmed; a 400 with the node's reason is a refusal", () => {
+    expect(readBroadcast(id, readExplorerSend(429, "Too Many Requests")).status).toBe("unconfirmed");
+    expect(readBroadcast(id, readExplorerSend(502, "Bad Gateway")).status).toBe("unconfirmed");
+    expect(readBroadcast(id, readExplorerSend(400, "<html>oops</html>")).status).toBe("unconfirmed");
+    expect(readBroadcast(id, readExplorerSend(400, 'sendrawtransaction RPC error: {"code":-26,"message":"txn-mempool-conflict"}'))).toMatchObject({ status: "refused", message: expect.stringContaining("Nothing was sent") });
+  });
+  it("explorer and node: 'already known' means the network has it, which is sent, not refused", () => {
+    expect(readBroadcast(id, readExplorerSend(400, 'RPC error: {"code":-27,"message":"txn-already-known"}'))).toMatchObject({ status: "sent", note: expect.stringContaining("already held") });
+    expect(readBroadcast(id, readNodeSend(false, 500, { result: null, error: { code: -27, message: "transaction already in block chain" } }))).toMatchObject({ status: "sent" });
+  });
+  it("node: an echoed id is sent; a definitive error object is a refusal", () => {
+    expect(readBroadcast(id, readNodeSend(true, 200, { result: id, error: null }))).toEqual({ status: "sent" });
+    expect(readBroadcast(id, readNodeSend(false, 500, { result: null, error: { code: -26, message: "txn-mempool-conflict" } }))).toMatchObject({ status: "refused" });
+  });
+  it("node: a null result, a malformed body or a non-id result is unconfirmed, with the local id to reconcile", () => {
+    for (const body of [{ result: null, error: null }, null, "garbage", { result: 42 }, { result: "not-a-hash" }, {}]) {
+      const r = readBroadcast(id, readNodeSend(true, 200, body));
+      expect(r.status).toBe("unconfirmed");
+      expect(r.status === "unconfirmed" && r.message).toContain(id);
+    }
+  });
+  it("a different id from either transport is unconfirmed and names both ids", () => {
+    const r = readBroadcast(id, readNodeSend(true, 200, { result: other }));
+    expect(r.status).toBe("unconfirmed");
+    expect(r.status === "unconfirmed" && r.message).toContain(other);
+    expect(r.status === "unconfirmed" && r.message).toContain(id);
   });
 });

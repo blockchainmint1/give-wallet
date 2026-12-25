@@ -42,11 +42,13 @@ export function planSplit(opts: {
   if (!Number.isInteger(parts) || parts < 2 || parts > 50) throw new Error("parts must be a whole number from 2 to 50");
   const feeRate = opts.feeRate ?? SPLIT_FEE_SATS_PER_VBYTE;
   const minPart = opts.minPart ?? SPLIT_MIN_PART_SATS;
+  // Only a coin the explorer positively calls confirmed is used; an absent or
+  // unknown status is not "confirmed" (audit 0233963 M2).
   const inputs = opts.coins
-    .filter((c) => opts.allowUnconfirmed || c.confirmed !== false)
+    .filter((c) => opts.allowUnconfirmed || c.confirmed === true)
     .filter((c) => Number.isInteger(c.value) && c.value > 0 && c.vout >= 0 && /^[0-9a-f]{64}$/i.test(c.txid))
     .sort((a, b) => b.value - a.value);
-  if (inputs.length === 0) throw new Error("no spendable coins" + (opts.coins.length ? " (only unconfirmed ones; pass --allow-unconfirmed to use them)" : ""));
+  if (inputs.length === 0) throw new Error("no spendable coins" + (opts.coins.length ? " (only unconfirmed ones, or ones with no confirmation status; pass --allow-unconfirmed to use them)" : ""));
   const inputSats = inputs.reduce((s, c) => s + c.value, 0);
   const vsize = splitVsize(inputs.length, parts);
   const fee = vsize * feeRate;
@@ -134,7 +136,88 @@ export function reconcileSplit(opts: {
   return { ok: true, fee };
 }
 
-export type BroadcastReply = { kind: "id"; id: string } | { kind: "refused"; reason: string } | { kind: "lost"; reason: string };
+// ---------- judging each coin before it goes into the plan (pure) ----------
+
+/** What the node said about one output, through gettxout with the mempool included. */
+export type NodeCoinView =
+  | { kind: "unavailable"; reason: string }
+  /** gettxout answered null: the node knows no such unspent output (spent, or never seen). */
+  | { kind: "spent" }
+  | { kind: "output"; confirmations: unknown; valueSats: number | null };
+
+export type CoinJudgement = { use: true } | { use: false; why: string } | { stop: string };
+
+/**
+ * Whether one coin may go into the plan. Default mode wants positive evidence
+ * from both sources and stops on missing or contradictory evidence; it never
+ * guesses. `node` is null when no node is consulted (plan mode without node
+ * settings, or --without-node).
+ */
+export function judgeCoin(
+  explorer: { txid: string; vout: number; value: number; confirmed: unknown },
+  node: NodeCoinView | null,
+  opts: { requireNode: boolean; allowUnconfirmed: boolean },
+): CoinJudgement {
+  const name = `${explorer.txid}:${explorer.vout}`;
+  const explorerConfirmed = explorer.confirmed === true;
+  if (!Number.isInteger(explorer.value) || explorer.value <= 0) return { use: false, why: `${name}: the explorer gives no usable value` };
+  if (opts.requireNode && !node) return { stop: "node settings are not in the environment; send mode needs them (or --without-node, explorer only)" };
+  if (node?.kind === "unavailable") {
+    if (opts.requireNode) return { stop: `the node could not be asked about ${name} (${node.reason}); stopping` };
+    return explorerConfirmed || opts.allowUnconfirmed ? { use: true } : { use: false, why: `${name}: not confirmed by the explorer` };
+  }
+  if (node?.kind === "spent") return { use: false, why: `${name}: the node says it is already spent` };
+  if (node?.kind === "output") {
+    const depth = typeof node.confirmations === "number" && Number.isFinite(node.confirmations) ? node.confirmations : null;
+    if (node.valueSats !== null && node.valueSats !== explorer.value) return { stop: `${name}: the node says ${node.valueSats} sats, the explorer ${explorer.value}; stopping` };
+    if (depth === null) return opts.allowUnconfirmed ? { use: true } : { use: false, why: `${name}: the node gives no confirmation depth` };
+    if (depth >= 1 && !explorerConfirmed && !opts.allowUnconfirmed) return { stop: `${name}: the node calls it confirmed, the explorer does not; stopping` };
+    if (depth < 1 && explorerConfirmed) return { stop: `${name}: the explorer calls it confirmed, the node says ${depth} confirmations; stopping` };
+    if (depth < 1) return opts.allowUnconfirmed ? { use: true } : { use: false, why: `${name}: ${depth} confirmations at the node` };
+    return { use: true };
+  }
+  // No node consulted.
+  return explorerConfirmed || opts.allowUnconfirmed ? { use: true } : { use: false, why: `${name}: not confirmed by the explorer` };
+}
+
+// ---------- reading the network's reply to a broadcast (pure) ----------
+
+export type BroadcastReply =
+  | { kind: "id"; id: string }
+  /** The network already holds this exact transaction, so the send changed nothing. */
+  | { kind: "held"; reason: string }
+  /** The network looked at the transaction and definitively said no. */
+  | { kind: "refused"; reason: string }
+  /** No usable answer: it is not known whether the transaction was taken. */
+  | { kind: "lost"; reason: string };
+
+/** The node already holds this exact transaction (same wording the grant code trusts). */
+const ALREADY_HELD = /already in block chain|already in mempool|txn-already-in-mempool|txn-already-known|already known/i;
+
+/** The node's JSON-RPC reply to sendrawtransaction. Only an error object is a refusal; anything unreadable is lost. */
+export function readNodeSend(httpOk: boolean, status: number, body: unknown): BroadcastReply {
+  const b = body && typeof body === "object" ? (body as { result?: unknown; error?: unknown }) : null;
+  if (b?.error && typeof b.error === "object") {
+    const e = b.error as { code?: unknown; message?: unknown };
+    const reason = String(e.message ?? e.code ?? "rejected").slice(0, 200);
+    return ALREADY_HELD.test(reason) ? { kind: "held", reason } : { kind: "refused", reason };
+  }
+  if (httpOk && typeof b?.result === "string" && /^[0-9a-f]{64}$/i.test(b.result)) return { kind: "id", id: b.result };
+  return { kind: "lost", reason: b?.result === null ? "the node answered with an empty result" : `http ${status}, no transaction id in the reply` };
+}
+
+/**
+ * The public explorer's reply to POST /tx. It forwards the node's rejection
+ * text with a 400; a timeout, rate limit or server error says nothing about
+ * whether the transaction was taken.
+ */
+export function readExplorerSend(status: number, text: string): BroadcastReply {
+  const t = text.trim();
+  if (status >= 200 && status < 300) return /^[0-9a-f]{64}$/i.test(t) ? { kind: "id", id: t } : { kind: "lost", reason: `explorer ${status} without a transaction id` };
+  if (ALREADY_HELD.test(t)) return { kind: "held", reason: t.slice(0, 200) };
+  if (status === 400 && t && !t.startsWith("<")) return { kind: "refused", reason: t.slice(0, 200) };
+  return { kind: "lost", reason: `explorer answered ${status}` };
+}
 
 /**
  * What to tell the operator after a broadcast. Only an exact echo of the local
@@ -142,9 +225,10 @@ export type BroadcastReply = { kind: "id"; id: string } | { kind: "refused"; rea
  * a different id means the transaction may be in the network: unconfirmed, and
  * the operator must look the local id up before trying anything again.
  */
-export function readBroadcast(localId: string, reply: BroadcastReply): { status: "sent" } | { status: "refused"; message: string } | { status: "unconfirmed"; message: string } {
+export function readBroadcast(localId: string, reply: BroadcastReply): { status: "sent"; note?: string } | { status: "refused"; message: string } | { status: "unconfirmed"; message: string } {
+  if (reply.kind === "held") return { status: "sent", note: `The network already held this exact transaction (${reply.reason}).` };
   if (reply.kind === "refused") return { status: "refused", message: `The network refused the transaction (${reply.reason}). Nothing was sent.` };
-  if (reply.kind === "lost") return { status: "unconfirmed", message: `No answer from the network (${reply.reason}). The transaction may still have gone through: look up ${localId} on the explorer before doing anything else. Do not run the split again until that id is confirmed absent.` };
+  if (reply.kind === "lost") return { status: "unconfirmed", message: `No answer from the network (${reply.reason}). The transaction may still have gone through: reconcile ${localId} with the submitting node and the explorer (runbook step 4) before doing anything else. Do not run the split again until that is settled.` };
   if (reply.id.toLowerCase() === localId.toLowerCase()) return { status: "sent" };
-  return { status: "unconfirmed", message: `The network answered with id ${reply.id}, not the built ${localId}. Treat the split as unconfirmed: look up both ids on the explorer before doing anything else.` };
+  return { status: "unconfirmed", message: `The network answered with id ${reply.id}, not the built ${localId}. Treat the split as unconfirmed: reconcile both ids with the submitting node and the explorer (runbook step 4) before doing anything else. Do not run the split again until that is settled.` };
 }
