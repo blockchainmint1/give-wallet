@@ -271,6 +271,18 @@ Found a security problem? Please report it privately to the maintainers rather t
 
 ---
 
+## Deploying
+
+The wallet runs on our own server, not on Lovable or Cloudflare: a Docker compose project built by the [selfhost toolkit](https://github.com/blockchainmint1/selfhost) (`NITRO_PRESET=node-server`, plain Node behind the shared Caddy proxy). Nothing publishes on a push; after a release is approved and merged to `main`, the owner updates the server by hand:
+
+```bash
+cd ~/selfhost && bin/backup give-wallet && cd ~/src/give-wallet && git pull && cd ~/selfhost && bin/migrate give-wallet ~/src/give-wallet && bin/up give-wallet && sleep 30 && bin/status
+```
+
+That backs up the database, pulls `main`, applies any migration not yet applied (each file once, in journal order), rebuilds and swaps the web container, and prints the app's health. If a release reads new settings, `bin/secret give-wallet --scan ~/src/give-wallet` lists which names are set and `bin/secret give-wallet NAME` sets one. To roll back, check out the previous commit and run `bin/up give-wallet` again.
+
+`bun.lock` must match `package.json` (the image builds with `--frozen-lockfile`), so run `bun install` after changing dependencies and commit the lockfile.
+
 ## License
 
 [MIT](./LICENSE). Use it, learn from it, build on it.
