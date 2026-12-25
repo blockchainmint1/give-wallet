@@ -76,7 +76,7 @@ export function GiveView(props: {
             {selection.state === "none"
               ? "Our server didn't answer, so this page can't tell if giving is on or off."
               : "We couldn't confirm this with our server just now. This is the last choice saved on this phone and may be out of date."}{" "}
-            <button type="button" className="font-medium text-primary underline" onClick={props.onRecheck}>Check again</button>
+            <button type="button" className="font-medium text-primary underline disabled:opacity-50" disabled={saving} onClick={props.onRecheck}>Check again</button>
           </p>
         )}
         {/* Shown whenever anything is saved, or might be, so giving can always be turned off. */}

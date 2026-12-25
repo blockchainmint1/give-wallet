@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { parseSignedCauses, type Charity } from "./charities";
 import { getSignedCauses } from "./causes.functions";
 import { getGiveRecipient } from "./recipient.functions";
-import { latestOnly, loadChoice, phoneChoiceStore, type ServerCheck } from "./choice-client";
+import { choiceFlow, phoneChoiceStore, type ChoiceState, type ServerCheck } from "./choice-client";
 import { giveSelection, type CauseListState, type GiveSelection } from "./selection";
 import { ownerEnvelope } from "@/lib/wallet/nfc-cards";
 
@@ -19,7 +19,10 @@ export function useGiveSelection(mnemonic: string | null): { selection: GiveSele
   const [list, setList] = useState<Charity[]>([]);
   const [listState, setListState] = useState<CauseListState>("loading");
   // Only the newest lookup may show or cache its answer (an older one can arrive after a wallet change).
-  const lookups = useRef(latestOnly());
+  const flow = useRef(choiceFlow(phoneChoiceStore, (s: Partial<ChoiceState>) => {
+    if ("saved" in s) setSaved(s.saved ?? null);
+    if (s.check) setCheck(s.check);
+  }));
 
   useEffect(() => {
     let alive = true;
@@ -36,21 +39,17 @@ export function useGiveSelection(mnemonic: string | null): { selection: GiveSele
   }, []);
 
   useEffect(() => {
+    const f = flow.current;
     if (!mnemonic) {
-      lookups.current.invalidate();
-      return setCheck("locked");
+      void f.recheck(null);
+      return;
     }
     let alive = true;
     let failed = false;
-    const guard = lookups.current;
     const ask = () => {
-      const wanted = guard.start();
-      setCheck("checking");
-      void loadChoice(() => getGiveRecipient({ data: ownerEnvelope(mnemonic, "give-get", {}) }), phoneChoiceStore, wanted).then((r) => {
-        if (!alive || !wanted()) return;
-        failed = r.check === "unconfirmed";
-        setSaved(r.saved);
-        setCheck(r.check);
+      if (!alive) return;
+      void f.recheck(() => getGiveRecipient({ data: ownerEnvelope(mnemonic, "give-get", {}) })).then((shown) => {
+        if (alive && shown) failed = shown === "unconfirmed";
       });
     };
     const again = () => { if (failed && document.visibilityState === "visible") ask(); };
@@ -59,7 +58,7 @@ export function useGiveSelection(mnemonic: string | null): { selection: GiveSele
     document.addEventListener("visibilitychange", again);
     return () => {
       alive = false;
-      guard.invalidate();
+      f.stop();
       window.removeEventListener("online", again);
       document.removeEventListener("visibilitychange", again);
     };

@@ -117,3 +117,59 @@ export function latestOnly(): { start: () => () => boolean; invalidate: () => vo
     },
   };
 }
+
+/** What a Give screen shows about the saved choice. */
+export type ChoiceState = { saved: string | null; check: ServerCheck };
+type Read = () => Promise<{ code: string | null }>;
+type Write = (code: string | null) => Promise<{ code: string | null }>;
+
+/**
+ * The sequencing the Give hooks follow, kept out of React so it can be driven
+ * with delayed answers in tests. `emit` receives every change to show.
+ *
+ * - `recheck(read)` asks the server; only the newest lookup may show or cache
+ *   its answer. `recheck(null)` means the wallet is locked.
+ * - `save(write, next, read)` saves (or clears) the choice. Lookups in flight
+ *   when it starts, and any started while it runs, are dropped when it ends:
+ *   the server's answer to the save is newer than anything they read. A save
+ *   that fails leaves no lookup to finish, so a fresh one is started and the
+ *   screen never stays on "checking".
+ */
+export function choiceFlow(store: ChoiceStore, emit: (state: Partial<ChoiceState>) => void) {
+  const lookups = latestOnly();
+  /** Resolves with what was shown, or null when this lookup was overtaken and showed nothing. */
+  const recheck = (read: Read | null): Promise<ServerCheck | null> => {
+    if (!read) {
+      lookups.invalidate();
+      emit({ check: "locked" });
+      return Promise.resolve("locked");
+    }
+    const wanted = lookups.start();
+    emit({ check: "checking" });
+    return loadChoice(read, store, wanted).then((r) => {
+      if (!wanted()) return null;
+      emit({ saved: r.saved, check: r.check });
+      return r.check;
+    });
+  };
+  return {
+    recheck,
+    async save(write: Write, next: Charity | null, read: Read): ReturnType<typeof changeChoice> {
+      lookups.invalidate();
+      let settled = false;
+      try {
+        const r = await changeChoice(write, store, next);
+        if (!r.ok) return r;
+        emit({ saved: r.saved, check: "confirmed" });
+        settled = true;
+        return r;
+      } finally {
+        // Anything read while the save was in flight is older than the save's own answer.
+        lookups.invalidate();
+        if (!settled) void recheck(read);
+      }
+    },
+    /** The screen is going away: nothing in flight may report back. */
+    stop: () => lookups.invalidate(),
+  };
+}

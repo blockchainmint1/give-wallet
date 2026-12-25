@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeChoice, latestOnly, loadChoice, STOP_FAILED, type ChoiceStore } from "./choice-client";
+import { changeChoice, choiceFlow, latestOnly, loadChoice, STOP_FAILED, type ChoiceStore } from "./choice-client";
 import type { Charity } from "./charities";
 
 /**
@@ -99,5 +99,100 @@ describe("P2: a lookup overtaken by a newer save is dropped", () => {
     const p = phone(null);
     await loadChoice(async () => ({ code: monson.code }), p.store);
     expect(p.value).toBe(MONSON);
+  });
+});
+
+/**
+ * Audit 12fb97e, P2 remaining cases, driven through the same sequencing the
+ * hooks use (choiceFlow), with the server's answers held open and released in
+ * the order the auditor described.
+ */
+describe("P2 in the flow the hooks run: overlapping saves and lookups", () => {
+  function held<T>() {
+    let resolve!: (v: T) => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  }
+  function screen(initial: string | null) {
+    const p = phone(initial);
+    const shown: Array<Record<string, unknown>> = [];
+    let state: { saved: string | null; check: string } = { saved: initial, check: "unconfirmed" };
+    const flow = choiceFlow(p.store, (s) => { shown.push(s); state = { ...state, ...s }; });
+    return { p, flow, shown, get state() { return state; } };
+  }
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+
+  it("Check again during a pending Stop giving: the stale answer is dropped, screen and cache stay off", async () => {
+    const s = screen(MONSON);
+    const write = held<{ code: string | null }>();
+    const read = held<{ code: string | null }>();
+    const saving = s.flow.save(() => write.promise, null, async () => ({ code: null }));
+    const rechecking = s.flow.recheck(() => read.promise); // tapped while the write is pending; it reads A before the stop commits
+    expect(s.state.check).toBe("checking");
+    write.resolve({ code: null });
+    await saving;
+    expect(s.state).toEqual({ saved: null, check: "confirmed" });
+    read.resolve({ code: MONSON }); // the delayed A arrives afterwards
+    expect(await rechecking).toBeNull();
+    await tick();
+    expect(s.state).toEqual({ saved: null, check: "confirmed" });
+    expect(s.p.value).toBeNull();
+  });
+
+  it("Check again during a pending change to B: the stale A is dropped, screen and cache keep B", async () => {
+    const s = screen(MONSON);
+    const write = held<{ code: string | null }>();
+    const read = held<{ code: string | null }>();
+    const saving = s.flow.save(() => write.promise, canyon, async () => ({ code: CANYON }));
+    const rechecking = s.flow.recheck(() => read.promise);
+    write.resolve({ code: CANYON });
+    await saving;
+    read.resolve({ code: MONSON });
+    expect(await rechecking).toBeNull();
+    await tick();
+    expect(s.state).toEqual({ saved: CANYON, check: "confirmed" });
+    expect(s.p.value).toBe(CANYON);
+  });
+
+  it("a save that fails while the first lookup is open: a fresh lookup finishes, never stuck on checking (empty cache)", async () => {
+    const s = screen(null);
+    const first = held<{ code: string | null }>();
+    const initial = s.flow.recheck(() => first.promise);
+    expect(s.state.check).toBe("checking");
+    const r = await s.flow.save(async () => { throw new Error("offline"); }, canyon, async () => ({ code: null }));
+    expect(r.ok).toBe(false);
+    first.resolve({ code: null }); // the original read is discarded ...
+    expect(await initial).toBeNull();
+    await tick(); // ... and the fresh lookup started by the failed save has answered
+    expect(s.state).toEqual({ saved: null, check: "confirmed" });
+  });
+
+  it("the same with a cached selection and a server that stays down: unconfirmed, with the copy, so Check again is offered", async () => {
+    const s = screen(MONSON);
+    const first = held<{ code: string | null }>();
+    void s.flow.recheck(() => first.promise);
+    const r = await s.flow.save(async () => { throw new Error("offline"); }, null, async () => { throw new Error("offline"); });
+    expect(r).toEqual({ ok: false, message: STOP_FAILED });
+    first.reject(new Error("offline"));
+    await tick();
+    expect(s.state).toEqual({ saved: MONSON, check: "unconfirmed" });
+    expect(s.p.value).toBe(MONSON);
+    // Check again works: the next lookup that succeeds confirms.
+    expect(await s.flow.recheck(async () => ({ code: MONSON }))).toBe("confirmed");
+    expect(s.state).toEqual({ saved: MONSON, check: "confirmed" });
+  });
+
+  it("locking the wallet drops a lookup in flight, and a later recheck still works", async () => {
+    const s = screen(null);
+    const read = held<{ code: string | null }>();
+    const pending = s.flow.recheck(() => read.promise);
+    await s.flow.recheck(null);
+    expect(s.state.check).toBe("locked");
+    read.resolve({ code: MONSON });
+    expect(await pending).toBeNull();
+    expect(s.p.value).toBeNull();
+    expect(await s.flow.recheck(async () => ({ code: CANYON }))).toBe("confirmed");
+    expect(s.state).toEqual({ saved: CANYON, check: "confirmed" });
   });
 });
