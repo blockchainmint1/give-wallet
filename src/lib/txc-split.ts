@@ -72,3 +72,79 @@ export function describeSplit(plan: SplitPlan, address: string): string {
   ];
   return lines.join("\n");
 }
+
+// ---------- approval, reconciliation and broadcast reading (pure) ----------
+
+/**
+ * A short code for exactly this plan: the coins it spends, the coins it makes,
+ * the fee and the address. Plan mode prints it; send mode requires it and stops
+ * when the live plan no longer produces the same code (the coins changed).
+ */
+export async function planCode(plan: SplitPlan, address: string): Promise<string> {
+  const text = [
+    address,
+    ...plan.inputs.map((c) => `${c.txid.toLowerCase()}:${c.vout}:${c.value}`),
+    "->",
+    ...plan.outputs.map(String),
+    `fee:${plan.fee}`,
+  ].join("|");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest).slice(0, 6), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export type DecodedTx = {
+  inputs: Array<{ txid: string; vout: number }>;
+  outputs: Array<{ address: string | null; value: number }>;
+};
+
+/**
+ * Does the signed transaction do exactly what the approved plan says? Checked
+ * from the transaction's own inputs and serialized outputs, with the fee taken
+ * from the referenced previous outputs, never from the plan's numbers.
+ */
+export function reconcileSplit(opts: {
+  plan: SplitPlan;
+  address: string;
+  tx: DecodedTx;
+  /** Value of each referenced previous output, keyed "txid:vout", read from the previous transactions. */
+  prevValues: Map<string, number>;
+}): { ok: true; fee: number } | { ok: false; reason: string } {
+  const { plan, address, tx } = opts;
+  const no = (reason: string) => ({ ok: false as const, reason });
+  const key = (c: { txid: string; vout: number }) => `${c.txid.toLowerCase()}:${c.vout}`;
+  const planned = new Set(plan.inputs.map(key));
+  const actual = tx.inputs.map(key);
+  if (actual.length !== plan.inputs.length) return no(`spends ${actual.length} coin(s), the plan has ${plan.inputs.length}`);
+  if (new Set(actual).size !== actual.length) return no("spends the same coin twice");
+  for (const k of actual) if (!planned.has(k)) return no(`spends ${k}, which is not in the plan`);
+  if (tx.outputs.length !== plan.outputs.length) return no(`makes ${tx.outputs.length} coin(s), the plan has ${plan.outputs.length}`);
+  for (let i = 0; i < tx.outputs.length; i++) {
+    const o = tx.outputs[i];
+    if (o.address !== address) return no(`output #${i + 1} pays ${o.address ?? "an unreadable script"}, not ${address}`);
+    if (o.value !== plan.outputs[i]) return no(`output #${i + 1} is ${o.value} sats, the plan says ${plan.outputs[i]}`);
+  }
+  let inSats = 0;
+  for (const k of actual) {
+    const v = opts.prevValues.get(k);
+    if (v === undefined) return no(`no previous output value known for ${k}`);
+    inSats += v;
+  }
+  const fee = inSats - tx.outputs.reduce((s, o) => s + o.value, 0);
+  if (fee !== plan.fee) return no(`fee is ${fee} sats, the plan says ${plan.fee}`);
+  return { ok: true, fee };
+}
+
+export type BroadcastReply = { kind: "id"; id: string } | { kind: "refused"; reason: string } | { kind: "lost"; reason: string };
+
+/**
+ * What to tell the operator after a broadcast. Only an exact echo of the local
+ * id is "sent". A refusal is final (nothing is in the network). A lost reply or
+ * a different id means the transaction may be in the network: unconfirmed, and
+ * the operator must look the local id up before trying anything again.
+ */
+export function readBroadcast(localId: string, reply: BroadcastReply): { status: "sent" } | { status: "refused"; message: string } | { status: "unconfirmed"; message: string } {
+  if (reply.kind === "refused") return { status: "refused", message: `The network refused the transaction (${reply.reason}). Nothing was sent.` };
+  if (reply.kind === "lost") return { status: "unconfirmed", message: `No answer from the network (${reply.reason}). The transaction may still have gone through: look up ${localId} on the explorer before doing anything else. Do not run the split again until that id is confirmed absent.` };
+  if (reply.id.toLowerCase() === localId.toLowerCase()) return { status: "sent" };
+  return { status: "unconfirmed", message: `The network answered with id ${reply.id}, not the built ${localId}. Treat the split as unconfirmed: look up both ids on the explorer before doing anything else.` };
+}
